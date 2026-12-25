@@ -1,0 +1,17 @@
+# my-skills
+
+Skills I use with Claude Code and other coding agents.
+
+| Skill | In a tweet |
+| --- | --- |
+| [download-instagram](download-instagram/SKILL.md) | Send your agent an Instagram link and get the video in your Downloads folder. It can also extract the audio or hand it to transcribe-audio for the text. Runs on yt-dlp, no login needed for public posts. |
+| [ext-international-invoice](ext-international-invoice/SKILL.md) | Fills in Brazilian invoices for exported services at Ext. Contabilidade, with a TechFX rate when you need an estimate. It never makes up tax data, and it only issues the invoice when you say so. |
+| [frontend-design](frontend-design/SKILL.md) | Makes your agent choose a real visual direction, with its own type, color and layout, before it writes any UI. For screens that don't look like a template. Made by Anthropic. |
+| [orchestrating](orchestrating/SKILL.md) | Rules for an agent that delegates to other agents with Orca: which model and effort for each task, how to write the brief, at most 4 at once, and when to reuse a worker instead of starting a new one. |
+| [project-standard](project-standard/SKILL.md) | One standard for every project: agent rules, a log of learnings, lint with a complexity limit of 10, mostly integration tests and browser checks. A script tells you what is still missing. |
+| [transcribe-audio](transcribe-audio/SKILL.md) | Turns voice messages, recordings and videos into text with timestamps, using Whisper large-v3 on your own machine. Uses the GPU, or the CPU if there isn't one. Nothing is uploaded. |
+| [unslop-ui](unslop-ui/SKILL.md) | Your UI looks AI-generated? This skill lists the tells, from purple gradients to a badge on every row, and what to do instead. Cut whatever doesn't help someone understand or act. |
+
+## Install
+
+Copy the skill's folder to `~/.claude/skills/`.
