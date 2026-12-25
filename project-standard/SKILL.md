@@ -1,0 +1,165 @@
+---
+name: project-standard
+description: Use before creating or changing any file in a project, new or existing (feature, bug fix, refactor, test, UI, docs, notes), unless its AGENTS.md or CLAUDE.md already mentions docs/learnings. A project with no AGENTS.md counts. Also use when starting a project from scratch ("new project", "create an app", "set up the structure", "scaffold") and when the user asks to apply, check or update the project standard ("apply the standard", "what is this project missing?").
+---
+
+# Project standard
+
+One standard for all of the user's projects, new and existing. A skill only acts when it is loaded, so this one **installs** the rules in the project (`AGENTS.md`, configuration, hooks, commands), and from then on the project enforces them.
+
+`<skill>` below is the folder this file is in.
+
+## Which situation you are in
+
+| Situation | What to do |
+| --- | --- |
+| New project or empty folder | "Install", before the first feature |
+| Existing project, with some other task requested | "Working in a project that doesn't have the standard yet" |
+| Request to apply the standard to an existing project | "Adopting it in an existing project" |
+| Someone else's repository, cloned or forked | nothing: that repository's rules apply |
+
+## Working in a project that doesn't have the standard yet
+
+The requested task comes first, and the diff contains only that task. These rules already apply, with nothing to install:
+
+- **Tests:** whatever changed gets an integration test, written through what the person uses. Unit tests only for dense logic. Use the test tool the project already has.
+- **Complexity:** a new or changed function stays at 10 or below.
+- **Screen or flow:** check it in a headless browser. If the project has e2e tests, add the case there.
+- **Search:** graphify if `graphify-out/` exists; qmd if `qmd collection list` includes the project's folder.
+- **Learning:** if you discovered something that would have saved time had you known it (hidden cause, unexpected behavior, assumption that turned out wrong, correction from the user), record it in `docs/learnings/` without asking for permission. If the folder doesn't exist, create it from `templates/learnings-README.md` and copy the "Learnings" section of `templates/AGENTS.md` into the project's rules file.
+
+The final message ends with these two lines:
+
+```
+Learnings: <files and where the rule was promoted to, or "none">
+Project standard: missing <items you noticed are missing>. Want me to apply it as a separate task?
+```
+
+## Adopting it in an existing project
+
+First read the rules file, the ADRs, `package.json` and the tests. What the project has decided beats this skill: an equivalent (Puppeteer, `node:test`, npm, another command name, a limit below 10) counts as done and is not replaced.
+
+1. `node <skill>/scripts/check.mjs <project>` shows what is missing. Install only that, following the steps in "Install".
+2. The working tree must be clean. Work on a branch. If `git worktree list` shows other worktrees, warn the user before formatting everything, because the formatting will conflict with the work in them.
+3. One commit per subject. The project-wide formatting goes alone in its own commit, with no logic changes.
+4. **Old code above the limit is not rewritten now.** Files that already violate it go into a list of exceptions, which only shrinks; everything else obeys the limit from now on:
+
+```json
+"overrides": [{ "files": ["src/legacy.ts"], "rules": { "eslint/complexity": "off" } }]
+```
+
+   Record in `AGENTS.md`: "When you touch a file on the exceptions list, reduce its complexity and take it off the list." Do the same for any other rule that flags a lot of old code.
+5. Add the missing sections to `AGENTS.md` without rewriting the existing ones. If the project only has `CLAUDE.md`, use that.
+6. If tests are missing, cover only the main flow for now, with one integration or e2e test. The rest are written as changes happen.
+7. Run the checker again and finish with its output and the list of what stayed in the exceptions.
+
+# Install
+
+The project is only ready when `node <skill>/scripts/check.mjs <project>` finishes with no `MISSING`.
+
+| The project | Steps |
+| --- | --- |
+| Has code | 1 to 7 |
+| Only texts, research or notes | 1, 2, 5 and 7 |
+
+If a text project gains code later, do the steps that were skipped.
+
+## 1. Base
+
+1. `git init -b main`. If `git config user.email` comes back empty, ask the user which name and email to use and set them in this repository's **local** configuration. Never make up an email.
+2. Create `AGENTS.md` from `templates/AGENTS.md`: replace the `<...>` fields and delete the sections that don't apply. Agent rules live there, not in `CLAUDE.md`.
+3. Write in the language of the project's documentation; when in doubt, the language the user writes in.
+
+## 2. Learnings
+
+Copy `templates/learnings-README.md` to `docs/learnings/README.md`. The rules for using it are already in the "Learnings" section of `AGENTS.md`.
+
+If setting up the project already taught something that isn't obvious, that is the first learning.
+
+## 3. Code: lint, format and complexity
+
+JS/TS, with pnpm:
+
+1. `pnpm add -D oxlint oxlint-tsgolint oxfmt typescript vitest husky lint-staged`
+2. `templates/oxlintrc.json` becomes `.oxlintrc.json`, and `templates/oxfmtrc.json` becomes `.oxfmtrc.json`. Maximum cyclomatic complexity: **10**. With React, add the `react` and `jsx-a11y` plugins and the rule `"react/react-in-jsx-scope": "off"`.
+3. In `tsconfig.json`, besides `strict`: `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`, `noFallthroughCasesInSwitch`, `noUnusedLocals`, `noUnusedParameters`.
+4. In `package.json`:
+
+```json
+{
+  "scripts": {
+    "lint": "oxlint --type-aware --type-check --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check": "pnpm lint && pnpm format:check && pnpm test",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,mjs,cjs}": ["oxfmt", "oxlint --deny-warnings"],
+    "*.{json,jsonc,md,css,html,yml,yaml}": ["oxfmt --no-error-on-unmatched-pattern"]
+  }
+}
+```
+
+5. `pnpm exec husky`, and `.husky/pre-commit` with the line `pnpm exec lint-staged`.
+
+oxlint doesn't cover other languages. In Python: ruff for lint and format, with `C901` and `max-complexity = 10`, pytest, and the same checks in a pre-commit hook. In any other language, use the equivalent and keep the limit of 10.
+
+When the linter complains about complexity, split the function. Don't raise the limit or turn the rule off.
+
+## 4. Tests: Kent C. Dodds' testing trophy
+
+Write tests in this proportion from the first one:
+
+| Layer | How many | What it is |
+| --- | --- | --- |
+| Static | always | types and lint |
+| Unit | few | dense logic only: calculation, parser, rule with many cases |
+| **Integration** | **most of them** | the whole screen, route or command, used the way a person uses it |
+| E2E | one per main flow | the real app in the browser |
+
+- Query by what the person sees (role, label, text), never by class, internal state or private function.
+- Mock only the external boundary: network (msw), clock, paid service. The project's own modules run for real.
+- Behavior already covered by integration doesn't get a unit test.
+
+## 5. Search: graphify for code, qmd for documents
+
+Both are optional tools. If one isn't installed on the machine, skip it, delete its section from `AGENTS.md` and tell the user; the checker skips it too.
+
+**graphify**, only with code and **after** husky, because it installs its hooks in whichever folder git is using:
+
+```bash
+graphify extract . --code-only
+graphify hook install
+graphify claude install   # writes its section in AGENTS.md, which must already exist
+```
+
+`graphify-out/` goes in `.gitignore`.
+
+**qmd**, in every project, with one collection per project:
+
+```bash
+qmd collection list       # the name may already be taken
+qmd collection add . --name <name> --mask "*.md,docs/**/*.md"
+qmd context add qmd://<name> "<one sentence: what the project is>"
+qmd embed -c <name>
+```
+
+If the texts live outside `docs/`, use `--mask "**/*.md"`.
+
+## 6. Browser validation
+
+Only if there is a page.
+
+1. `pnpm add -D @playwright/test`. Use the installed Chrome (`channel: "chrome"`), without downloading a browser.
+2. Adapt `templates/playwright.config.ts` and take `tests/e2e/**` out of Vitest (`test.exclude`).
+3. Cover the main flow with an e2e test that confirms what the person sees and **stays in the repository**. One-off scripts are only for what a test can't judge, such as appearance, and stay out of the repository.
+
+## 7. Wrap-up
+
+1. `pnpm format`, `pnpm check` and `pnpm test:e2e`, whichever exist.
+2. First commit, which also proves the pre-commit hook works. Don't push to any remote unless asked.
+3. `node <skill>/scripts/check.mjs <project>`. Fix each `MISSING` and run it again.
+4. In the final message: what the project does, the everyday command, the learnings recorded and the checker's output.

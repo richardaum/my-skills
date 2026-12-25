@@ -1,0 +1,55 @@
+# <project name>
+
+<What it is and who it is for, in one or two sentences.>
+
+## Commands
+
+```
+pnpm dev
+pnpm check      # lint, types, complexity, format and tests; must pass before any delivery
+pnpm test:e2e   # main flows in the browser; run it when a screen or flow changes
+pnpm format
+```
+
+## Learnings
+
+`docs/learnings/` keeps what the project has already taught.
+
+- **When starting a task:** read the index in `docs/learnings/README.md` and open the ones that touch the subject.
+- **When finishing a task:** ask "what did I discover that would have saved time had I known it?". Hidden causes, unexpected behavior of a tool or API, assumptions that turned out wrong and corrections from the project owner all count. If there is an answer, record it without asking for permission, in the format given in the index. If there is already one on the subject, update it.
+- **Promote the rule to the strongest place that fits:** a test or lint rule that prevents the mistake; if that isn't possible and it applies to every task, a line in "Rules" in this file; otherwise, it stays only in the learning.
+- **Delete** a learning that is no longer true, along with the rule it produced.
+- **The final message of every task ends with the line** `Learnings: <files created, changed or deleted, and where the rule was promoted to>` or `Learnings: none`.
+
+## Rules
+
+- Maximum cyclomatic complexity is 10. If a function goes over, split it; don't raise the limit or turn the rule off.
+
+## Tests
+
+Testing trophy: most tests are integration tests.
+
+- **Integration (most of them):** the whole screen, route or command, used the way a person uses it. Query by role, label or text.
+- **Unit (few):** only dense logic that integration doesn't cover well.
+- **E2E (one per main flow):** the real app in the browser.
+- Mock only the external boundary: network, clock, paid service.
+- A bug fix starts with a failing test.
+
+## Documentation
+
+Search the `.md` files with qmd, in the `<name>` collection:
+
+```
+qmd search "<words>" -c <name>        # fast, by word
+qmd query "<question>" -c <name>      # by meaning
+qmd update && qmd embed -c <name>     # after changing any .md
+```
+
+The collection points to the main folder: changes made in another worktree only show up after the merge.
+
+## Browser validation
+
+- A screen or flow change is checked in a headless browser before delivery: Playwright with the installed Chrome.
+- First, an e2e test that confirms what the person sees. One-off scripts are only for what a test can't judge, such as appearance, and stay out of the repository.
+- A visible window only when the page asks for a login. The person types the password, never the agent.
+- Close the browser and the server when done.
