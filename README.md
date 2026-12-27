@@ -4,6 +4,7 @@ Skills I use with Claude Code and other coding agents.
 
 | Skill | In a tweet |
 | --- | --- |
+| [backend-architecture](backend-architecture/SKILL.md) | Shows your agent where to put backend rules, HTTP contracts, database work and integrations in a TypeScript/Node project, with examples that work across frameworks. Made by We Are Singular. |
 | [download-instagram](download-instagram/SKILL.md) | Send your agent an Instagram link and get the video in your Downloads folder. It can also extract the audio or hand it to transcribe-audio for the text. Runs on yt-dlp, no login needed for public posts. |
 | [ext-international-invoice](ext-international-invoice/SKILL.md) | Fills in Brazilian invoices for exported services at Ext. Contabilidade, with a TechFX rate when you need an estimate. It never makes up tax data, and it only issues the invoice when you say so. |
 | [frontend-design](frontend-design/SKILL.md) | Makes your agent choose a real visual direction, with its own type, color and layout, before it writes any UI. For screens that don't look like a template. Made by Anthropic. |
