@@ -49,7 +49,7 @@ First read the rules file, the ADRs, `package.json` and the tests. What the proj
 ```
 
    Record in `AGENTS.md`: "When you touch a file on the exceptions list, reduce its complexity and take it off the list." Do the same for any other rule that flags a lot of old code.
-5. Add the missing sections to `AGENTS.md` without rewriting the existing ones. If the project only has `CLAUDE.md`, use that.
+5. Add the missing sections to `AGENTS.md` without rewriting the existing ones. If the project only has `CLAUDE.md`, use that. For a TypeScript/Node backend, also check the skill and the mandatory rule in step 3 of "Install".
 6. If tests are missing, cover only the main flow for now, with one integration or e2e test. The rest are written as changes happen.
 7. Run the checker again and finish with its output and the list of what stayed in the exceptions.
 
@@ -77,6 +77,8 @@ Copy `templates/learnings-README.md` to `docs/learnings/README.md`. The rules fo
 If setting up the project already taught something that isn't obvious, that is the first learning.
 
 ## 3. Code: lint, format and complexity
+
+For a TypeScript/Node backend, copy the `backend-architecture` folder (including its license) from [my-skills](https://github.com/richardaum/my-skills) into the project's `.claude/skills/`. Make it mandatory in `AGENTS.md` before any backend code change, following the template. The project's own conventions take precedence in a conflict.
 
 JS/TS, with pnpm:
 
