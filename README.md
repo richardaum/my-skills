@@ -8,11 +8,13 @@ Skills I use with Claude Code and other coding agents.
 | [ext-international-invoice](ext-international-invoice/SKILL.md) | Fills in Brazilian invoices for exported services at Ext. Contabilidade, with a TechFX rate when you need an estimate. It never makes up tax data, and it only issues the invoice when you say so. |
 | [frontend-design](frontend-design/SKILL.md) | Makes your agent choose a real visual direction, with its own type, color and layout, before it writes any UI. For screens that don't look like a template. Made by Anthropic. |
 | [measuring-work-time](measuring-work-time/SKILL.md) | Times the agent's work stage by stage and stays quiet while things are normal. It speaks up only when a check, test suite or build takes much longer than it usually does in that project. |
+| [mobile-native](mobile-native/SKILL.md) | The small CSS and meta-tag fixes that make a web app feel installed on a phone: stuck hover, inputs that zoom, safe areas, pull-to-refresh. Made by Emil Kowalski. |
 | [orchestrating](orchestrating/SKILL.md) | Rules for an agent that delegates to other agents with Orca: which model and effort for each task, how to write the brief, at most 4 at once, and when to reuse a worker instead of starting a new one. |
 | [project-standard](project-standard/SKILL.md) | One standard for every project: agent rules, a log of learnings, lint with a complexity limit of 10, mostly integration tests and browser checks. A script tells you what is still missing. |
 | [reddit-search](reddit-search/SKILL.md) | Ask what people say on Reddit and your agent searches it, reads the threads and answers with links and dates. It uses Orca's built-in browser with your own login, so no API key. It only reads. |
 | [transcribe-audio](transcribe-audio/SKILL.md) | Turns voice messages, recordings and videos into text with timestamps, using Whisper large-v3 on your own machine. Uses the GPU, or the CPU if there isn't one. Nothing is uploaded. |
 | [unslop-ui](unslop-ui/SKILL.md) | Your UI looks AI-generated? This skill lists the tells, from purple gradients to a badge on every row, and what to do instead. Cut whatever doesn't help someone understand or act. |
+| [web-design-guidelines](web-design-guidelines/SKILL.md) | Reviews UI code against Vercel's Web Interface Guidelines and answers with file and line. My copy follows the UI language for capitalization and drops the ellipsis in placeholders. |
 
 ## Install
 
