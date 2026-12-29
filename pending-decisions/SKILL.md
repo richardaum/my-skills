@@ -13,6 +13,14 @@ node "<this skill's folder>/scripts/pending.mjs" <list.md> --project "<name>"
 
 Run it every time the list changes, before the reply goes out.
 
+When adding an item in an Orca chat, register its number in the same invocation:
+
+```bash
+node "<this skill's folder>/scripts/pending.mjs" <list.md> --project "<name>" --item 7
+```
+
+Repeat `--item` for each item this chat created. The script takes `ORCA_AGENT_SESSION_ID` from the Orca runtime and writes a `Session: orca_session_id:...` detail on each named item. If the runtime does not provide it, pass `--session orca_session_id:<id>` with the exact originating session. Never claim another agent's item or guess a session; existing items without a session cannot be sent until their creator is identified and the correct session is explicitly recorded. An item already assigned to another session cannot be claimed. The session detail remains with the Markdown item.
+
 ## 1. Who decides
 
 For each open decision, including the ones asked earlier without an answer, take the first row that matches:
@@ -70,7 +78,8 @@ Next number: 9
 | The list is empty | Removes the notification |
 | The user asks to see it: add `--open` | Opens the page |
 
-- **Page:** one HTML file in `~/.pending-decisions/`, deadlines first. The user picks the answers, presses "Copy answers" and pastes them in the chat ("7: A").
+- **Page:** a loopback-only local page, deadlines first. The user picks answers and presses "Send answers"; each goes to the session recorded on its item using `orca agent send`. A successful send means Orca accepted it, not that the agent has read it. The local server remains running after the script exits; after a machine restart, run the script again to start it and refresh the notification link.
+- A random capability in the page URL, same-origin checks and loopback binding protect the endpoint. Keep the URL private. Delivery status is recorded under `~/.pending-decisions/`: a confirmed send is not repeated, and a failed or interrupted send is marked uncertain and cannot be resent automatically. Check the original chat before resolving an uncertain delivery; never delete its status just to retry without checking.
 - **Notification (Windows):** stays on screen until the user acts. Clicking it opens the page, and "Remind me later" brings it back in 15 minutes, 1 hour or 4 hours. If closed, it returns at 9:00 on each of the next 3 days; each run starts the 3 days again. Windows keeps the schedule, so nothing stays running.
 - On macOS and Linux there is only the page. Say so to the user once.
 - When the project has its own reminder for this list, use that one, so that the user isn't notified twice.

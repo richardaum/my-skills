@@ -9,7 +9,7 @@ const TEXT = {
     done: 'Done',
     other: 'Another answer',
     updated: 'Updated',
-    copy: 'Copy answers',
+    copy: 'Send answers',
     copied: 'Copied. Paste it in the chat.',
     pick: 'Answer at least one item to copy.',
     failed: 'The browser did not allow copying. Select the text and copy it.',
@@ -23,7 +23,7 @@ const TEXT = {
     done: 'Feito',
     other: 'Outra resposta',
     updated: 'Atualizada em',
-    copy: 'Copiar respostas',
+    copy: 'Enviar respostas',
     copied: 'Copiado. Cole no chat.',
     pick: 'Responda pelo menos um item para copiar.',
     failed: 'O navegador não deixou copiar. Selecione o texto e copie.',
@@ -107,23 +107,26 @@ button:active{transform:scale(.97)}
 const SCRIPT = `
 const words = JSON.parse(document.querySelector('#words').textContent);
 const status = document.querySelector('[role=status]');
-const plain = document.querySelector('pre');
 const answers = () => [...document.querySelectorAll('fieldset')].flatMap((set) => {
   const said = [set.querySelector(':checked')?.value, set.querySelector('textarea').value.trim()].filter(Boolean);
-  return said.length ? [set.dataset.number + ': ' + said.join('. ')] : [];
-}).join('\\n');
+  return said.length ? [{ number: Number(set.dataset.number), answer: said.join('. ') }] : [];
+});
 document.querySelector('button')?.addEventListener('click', async () => {
-  const text = answers();
-  plain.hidden = true;
-  if (!text) return void (status.textContent = words.pick);
+  const selected = answers();
+  if (!selected.length) return void (status.textContent = words.pick);
+  const button = document.querySelector('button');
+  button.disabled = true;
   try {
-    await navigator.clipboard.writeText(text);
-    status.textContent = words.copied;
+    const results = [];
+    for (const answer of selected) {
+      const response = await fetch(location.pathname + '/answer', {method:'POST', headers:{'Content-Type':'application/json', 'X-Decision-Token':location.pathname.slice(1)}, body:JSON.stringify(answer)});
+      const result = await response.json();
+      results.push(answer.number + ': ' + result.message);
+    }
+    status.textContent = results.join(' | ');
   } catch {
-    plain.textContent = text;
-    plain.hidden = false;
-    status.textContent = words.failed;
-  }
+    status.textContent = 'Delivery uncertain. Check the chat before trying again.';
+  } finally { button.disabled = false; }
 });
 `;
 

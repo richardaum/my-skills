@@ -5,6 +5,7 @@ const EMPTY = /^(nothing|nada)\.?$/i;
 const ITEM = /^- \*\*(\d+)\.\*\*\s+(.+)$/;
 const OPTION = /^([A-Z]):\s+(.+)$/;
 const FIELDS = [
+  ['session', /^(?:session|sessão):\s+(orca_session_id:[0-9a-f-]+)$/i],
   ['by', /^(?:by|até|prazo):\s+(.+)$/i],
   ['where', /^(?:where|onde):\s+(.+)$/i],
   ['otherwise', /^(?:without an answer|sem resposta):\s+(.+)$/i],
