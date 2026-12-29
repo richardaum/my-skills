@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { createServer } from 'node:http';
 import { handler, router } from '../scripts/server.mjs';
-import { readList } from '../scripts/list.mjs';
+import { readList, sessionWarning } from '../scripts/list.mjs';
 import { notify, openPage } from '../scripts/runtime.mjs';
 import { toast } from '../scripts/toast.mjs';
 
@@ -149,4 +149,12 @@ test('a new fake pending item sends and opens the same local item URL', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('an item without an originating chat is reported, since its answer cannot be sent', () => {
+  assert.equal(sessionWarning([{ number: 7, session: 'orca_session_id:x' }]), '');
+  assert.equal(
+    sessionWarning([{ number: 8 }, { number: 9 }]),
+    " No originating chat for item 8, 9: the page can't send that answer. Register with --item.",
+  );
 });

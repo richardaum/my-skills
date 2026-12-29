@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { readList } from './list.mjs';
+import { readList, sessionWarning } from './list.mjs';
 import { notify, openPage } from './runtime.mjs';
 import { ensureService } from './service.mjs';
 
@@ -85,4 +85,4 @@ const shouldOpen = values.open || fresh;
 if (shouldOpen) openPage(pageUrl);
 // only now: a failure above leaves the item new, and the next run tries again
 writeFileSync(file('json'), JSON.stringify(numbers));
-console.log(`${numbers.length} waiting. ${said}${shouldOpen ? ' Page launch requested.' : ' Run with --open to view the page.'}`);
+console.log(`${numbers.length} waiting. ${said}${shouldOpen ? ' Page launch requested.' : ' Run with --open to view the page.'}${sessionWarning(list.items)}`);

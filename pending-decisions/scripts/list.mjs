@@ -52,3 +52,10 @@ export function readList(markdown) {
   items.sort((a, b) => Number(b.by !== undefined) - Number(a.by !== undefined));
   return { items, language: /esperando/i.test(lines[start]) ? 'pt' : 'en' };
 }
+
+/** An answer goes back to the chat on its item; without one the page can only refuse it. */
+export function sessionWarning(items) {
+  const numbers = items.filter((item) => !item.session).map(({ number }) => number);
+  if (!numbers.length) return '';
+  return ` No originating chat for item ${numbers.join(', ')}: the page can't send that answer. Register with --item.`;
+}
