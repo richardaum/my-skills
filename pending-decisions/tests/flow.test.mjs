@@ -1,12 +1,13 @@
 ﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { createServer } from 'node:http';
 import { handler, router } from '../scripts/server.mjs';
 import { readList } from '../scripts/list.mjs';
+import { notify, openPage } from '../scripts/runtime.mjs';
 import { toast } from '../scripts/toast.mjs';
 
 const session = 'orca_session_id:11111111-1111-4111-8111-111111111111';
@@ -97,4 +98,55 @@ test('loopback service serves the page and rejects cross-origin submissions', as
     body: JSON.stringify({ number: 1, answer: 'A' }),
   });
   assert.equal(answerResponse.status, 403);
+});
+
+test('a new fake pending item sends and opens the same local item URL', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
+  try {
+    const list = readList(markdown);
+    const id = 'fake-list';
+    const script = join(dir, 'toast.ps1');
+    const link = 'http://127.0.0.1:37931/' + 'c'.repeat(64);
+    const pageUrl = `${link}#n1`;
+    let call;
+    assert.equal(
+      notify({
+        id,
+        list,
+        project: 'Project',
+        link,
+        folder: dir,
+        script,
+        platform: 'win32',
+        run: (...args) => {
+          call = args;
+          return { status: 0, stdout: 'notifications: Enabled', stderr: '' };
+        },
+      }),
+      'notifications: Enabled',
+    );
+    assert.equal(call[0], 'powershell.exe');
+    const args = call[1];
+    assert.equal(args[args.indexOf('-Tag') + 1], id);
+    assert.equal(args[args.indexOf('-Xml') + 1], join(dir, `${id}.xml`));
+    const xml = readFileSync(join(dir, `${id}.xml`), 'utf8');
+    assert.ok(xml.includes(`launch="${pageUrl}"`));
+    assert.ok(xml.includes(`arguments="${pageUrl}"`));
+
+    let opened;
+    openPage(pageUrl, {
+      platform: 'win32',
+      launch: (program, launchedArgs, options) => {
+        opened = { program, args: launchedArgs, options };
+        return { unref() {} };
+      },
+    });
+    assert.deepEqual(opened, {
+      program: 'explorer.exe',
+      args: [pageUrl],
+      options: { detached: true, stdio: 'ignore', windowsHide: true },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
