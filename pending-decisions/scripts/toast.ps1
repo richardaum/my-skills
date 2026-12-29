@@ -1,5 +1,5 @@
 # Shows the notification now and leaves it scheduled for the next mornings, so closing it doesn't lose the item.
-# Windows keeps the schedule: nothing stays running. Without -Xml, only removes what is there.
+# Windows keeps the schedule; the local page service handles answers. Without -Xml, only removes what is there.
 param([Parameter(Mandatory)][string]$Tag, [string]$Name = 'Pending decisions', [string]$Xml, [switch]$Quiet, [int]$Days = 3, [int]$Hour = 9)
 $ErrorActionPreference = 'Stop'
 $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]

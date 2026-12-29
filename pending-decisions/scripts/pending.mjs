@@ -17,7 +17,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
 });
 if (positionals.length !== 1) {
-  console.error('Usage: node pending.mjs <list.md> [--project <name>] [--open]');
+  console.error('Usage: node pending.mjs <list.md> [--project <name>] [--open] [--item <number> ...] [--session <orca_session_id>]');
   process.exit(2);
 }
 
@@ -96,4 +96,4 @@ const said = notify();
 if (values.open || fresh) open(`${link}${list.items.length ? `#n${list.items[0].number}` : ''}`);
 // only now: a failure above leaves the item new, and the next run tries again
 writeFileSync(file('json'), JSON.stringify(numbers));
-console.log(`${numbers.length} waiting. ${said}\n${link}`);
+console.log(`${numbers.length} waiting. ${said}${values.open || fresh ? ' Page opened.' : ' Run with --open to view the page.'}`);

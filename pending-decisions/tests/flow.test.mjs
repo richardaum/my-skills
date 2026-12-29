@@ -4,7 +4,8 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { handler } from '../scripts/server.mjs';
+import { createServer } from 'node:http';
+import { handler, router } from '../scripts/server.mjs';
 import { readList } from '../scripts/list.mjs';
 import { toast } from '../scripts/toast.mjs';
 
@@ -63,7 +64,6 @@ test('service startup registration and restart reuse stable address without dupl
 });
 
 test('stable notification route resolves after service restart', async () => {
-  const { router } = await import('../scripts/server.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'decisions-')); try {
     const token = 'a'.repeat(64); const source = join(dir, 'list.md');
     writeFileSync(source, markdown);
@@ -74,4 +74,27 @@ test('stable notification route resolves after service restart', async () => {
     assert.equal(first.status, 200); assert.equal(restarted.status, 200); assert.match(restarted.data, /First\?/);
     assert.match(toast(readList(markdown), 'P', `http://127.0.0.1:1234/${token}#n1`), new RegExp(`${token}#n1`));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('loopback service serves the page and rejects cross-origin submissions', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
+  const token = 'b'.repeat(64);
+  const source = join(dir, 'list.md');
+  writeFileSync(source, markdown);
+  writeFileSync(join(dir, 'service.json'), JSON.stringify({ port: 1234, secret: 's' }));
+  writeFileSync(join(dir, 'list.route.json'), JSON.stringify({ source, token, project: 'P', statePrefix: join(dir, 'state'), cli: 'mock' }));
+  const server = createServer(router(dir));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const pageResponse = await fetch(`${origin}/${token}`);
+  assert.equal(pageResponse.status, 200);
+  assert.match(await pageResponse.text(), /First\?/);
+  const answerResponse = await fetch(`${origin}/${token}/answer`, {
+    method: 'POST',
+    headers: { origin: 'http://attacker', 'x-decision-token': token, 'content-type': 'application/json' },
+    body: JSON.stringify({ number: 1, answer: 'A' }),
+  });
+  assert.equal(answerResponse.status, 403);
 });
