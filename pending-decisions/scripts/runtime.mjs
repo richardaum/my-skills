@@ -40,6 +40,18 @@ export function notify({
   return stdout.trim();
 }
 
+/** A new item opens the page unless one is already open, which updates itself. Asking for it always opens. */
+export async function shouldOpenPage({ link, fresh, asked = false, fetcher = fetch }) {
+  if (asked) return true;
+  if (!fresh) return false;
+  try {
+    const response = await fetcher(`${link}/open`, { signal: AbortSignal.timeout(1000) });
+    return !(response.ok && (await response.json()).open > 0);
+  } catch {
+    return true;
+  }
+}
+
 /** Request the system's default browser to open the local page. */
 export function openPage(url, { platform = process.platform, launch = spawn } = {}) {
   const [program, args] =

@@ -4,11 +4,31 @@ import { openSync, closeSync, readFileSync, writeFileSync, readdirSync } from 'n
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { readList } from './list.mjs';
-import { page } from './page.mjs';
+import { page, version } from './page.mjs';
 import { pathToFileURL } from 'node:url';
 
 // The server may have been started from a chat or at login: the send must not depend on which.
 const withoutOrca = (env) => Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('ORCA_')));
+
+/** Open pages by token: each one holds an event stream. */
+const watching = new Map();
+
+/** Sends the list's version now and every time it changes, until the page goes away. */
+function watch(res, source, token) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+  const pages = watching.get(token) ?? new Set();
+  watching.set(token, pages.add(res));
+  let sent;
+  const tell = () => {
+    try {
+      const now = version(readList(readFileSync(source, 'utf8')));
+      if (now !== sent) res.write(`data: ${(sent = now)}\n\n`);
+    } catch { /* The list is being written; the next round reads it. */ }
+  };
+  tell();
+  const timer = setInterval(tell, 1500);
+  res.on('close', () => { clearInterval(timer); pages.delete(res); });
+}
 
 // Exported handler allows tests to supply in-memory requests and a mock executable.
 export function handler({ source, project, token, statePrefix, cli, execute = execFileSync }) {
@@ -23,6 +43,8 @@ export function handler({ source, project, token, statePrefix, cli, execute = ex
       try { return respond(200, page(readList(readFileSync(source, 'utf8')), project), 'text/html; charset=utf-8'); }
       catch { return respond(500, { message: 'Cannot read the list.' }); }
     }
+    if (req.method === 'GET' && req.url === `/${token}/events`) return watch(res, source, token);
+    if (req.method === 'GET' && req.url === `/${token}/open`) return respond(200, { open: watching.get(token)?.size ?? 0 });
     if (req.method !== 'POST' || req.url !== `/${token}/answer` || req.headers.origin !== origin || req.headers['x-decision-token'] !== token || req.headers['content-type'] !== 'application/json') return respond(403, { message: 'Forbidden' });
     let body = '';
     try {
@@ -60,7 +82,7 @@ export function router(folder) {
   return (req, res) => {
     const global = JSON.parse(readFileSync(join(folder, 'service.json'), 'utf8'));
     if (req.method === 'GET' && req.headers.host === `127.0.0.1:${global.port}` && req.url === `/health/${global.secret}`) { res.writeHead(200); return res.end('ready'); }
-    const token = /^\/([0-9a-f]{64})(?:\/answer)?$/.exec(req.url)?.[1];
+    const token = /^\/([0-9a-f]{64})(?:\/(?:answer|events|open))?$/.exec(req.url)?.[1];
     if (token) for (const name of readdirSync(folder).filter(x => x.endsWith('.route.json'))) {
       try {
         const route = JSON.parse(readFileSync(join(folder, name), 'utf8'));

@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 import { createServer } from 'node:http';
 import { handler, router } from '../scripts/server.mjs';
 import { readList, sessionWarning } from '../scripts/list.mjs';
-import { notify, openPage } from '../scripts/runtime.mjs';
+import { notify, openPage, shouldOpenPage } from '../scripts/runtime.mjs';
 import { toast } from '../scripts/toast.mjs';
 
 const session = 'orca_session_id:11111111-1111-4111-8111-111111111111';
@@ -189,4 +189,47 @@ test('sends to the local Orca by option, without inherited Orca variables, and r
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the server knows which lists have an open page and tells that page when its list changes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
+  const source = join(dir, 'list.md');
+  writeFileSync(source, markdown);
+  const token = 'd'.repeat(64);
+  writeFileSync(join(dir, 'list.route.json'), JSON.stringify({ source, project: 'Project', token, statePrefix: join(dir, 'state'), cli: 'mock-orca' }));
+  const server = createServer(router(dir));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  writeFileSync(join(dir, 'service.json'), JSON.stringify({ port, secret: 'x' }));
+  const link = `http://127.0.0.1:${port}/${token}`;
+  const openPages = async () => (await (await fetch(`${link}/open`)).json()).open;
+  const gone = new AbortController();
+  try {
+    assert.equal(await openPages(), 0);
+    const shown = /"version":"([0-9a-f]+)"/.exec(await (await fetch(link)).text())[1];
+    const reader = (await fetch(`${link}/events`, { signal: gone.signal })).body.getReader();
+    const next = async () => new TextDecoder().decode((await reader.read()).value).trim();
+    assert.equal(await next(), `data: ${shown}`);
+    assert.equal(await openPages(), 1);
+    writeFileSync(source, markdown.replace('First?', 'Changed?'));
+    assert.notEqual(await next(), `data: ${shown}`);
+    gone.abort();
+    for (let i = 0; i < 50 && (await openPages()); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(await openPages(), 0);
+  } finally {
+    gone.abort();
+    server.closeAllConnections();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a page is opened for a new item only when none is open, and always when asked', async () => {
+  const link = 'http://127.0.0.1:37931/' + 'e'.repeat(64);
+  const answering = (open) => async () => ({ ok: true, json: async () => ({ open }) });
+  assert.equal(await shouldOpenPage({ link, fresh: true, fetcher: answering(0) }), true);
+  assert.equal(await shouldOpenPage({ link, fresh: true, fetcher: answering(1) }), false);
+  assert.equal(await shouldOpenPage({ link, fresh: true, asked: true, fetcher: answering(1) }), true);
+  assert.equal(await shouldOpenPage({ link, fresh: false, fetcher: answering(0) }), false);
+  assert.equal(await shouldOpenPage({ link, fresh: true, fetcher: async () => { throw new Error('old server'); } }), true);
 });

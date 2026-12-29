@@ -1,4 +1,10 @@
-// The local page sends each answer to its originating chat.
+// The local page sends each answer to its originating chat. One tab per list: the newest takes over, and it reloads
+// itself when the list changes. What was marked or typed is kept in the browser.
+import { createHash } from 'node:crypto';
+
+/** Changes when what the page shows changes. */
+export const version = ({ items, language }) => createHash('sha256').update(JSON.stringify([items, language])).digest('hex').slice(0, 16);
+
 const TEXT = {
   en: {
     title: 'Waiting on you',
@@ -31,7 +37,7 @@ const TEXT = {
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escape = (text) => String(text).replace(/[&<>"']/g, (char) => ESCAPES[char]);
 const place = (text) =>
-  /^https?:\/\/\S+$/.test(text) ? `<a href="${escape(text)}">${escape(text)}</a>` : escape(text);
+  /^https?:\/\/\S+$/.test(text) ? `<a href="${escape(text)}" target="_blank" rel="noreferrer">${escape(text)}</a>` : escape(text);
 
 function choice(number, { key, text }) {
   const label = key ? `<b>${key}</b> ` : '';
@@ -109,22 +115,65 @@ const answers = () => [...document.querySelectorAll('fieldset')].flatMap((set) =
   const said = [set.querySelector(':checked')?.value, set.querySelector('textarea').value.trim()].filter(Boolean);
   return said.length ? [{ number: Number(set.dataset.number), answer: said.join('. ') }] : [];
 });
+const sets = [...document.querySelectorAll('fieldset')];
+const title = (set) => set.querySelector('legend').textContent;
+const read = () => { try { return JSON.parse(localStorage.getItem(location.pathname)) ?? {}; } catch { return {}; } };
+const write = (drafts) => localStorage.setItem(location.pathname, JSON.stringify(drafts));
+for (const set of sets) {
+  const draft = read()[set.dataset.number];
+  if (draft?.title !== title(set)) continue;
+  for (const input of set.querySelectorAll('input')) input.checked = input.value === draft.choice;
+  set.querySelector('textarea').value = draft.text;
+}
+const keep = (event) => {
+  const set = event.target.closest('fieldset');
+  if (set) write({ ...read(), [set.dataset.number]: { title: title(set), choice: set.querySelector(':checked')?.value, text: set.querySelector('textarea').value } });
+};
+document.addEventListener('input', keep);
+document.addEventListener('change', keep);
+
+// an older tab of this list closes itself; its answers in progress are already stored
+const tabs = new BroadcastChannel(location.pathname);
+tabs.onmessage = () => window.close();
+tabs.postMessage('opened');
+
+let sending = false;
+let stale = false;
+const refresh = () => {
+  if (stale && !sending && document.activeElement?.tagName !== 'TEXTAREA') location.reload();
+};
+document.addEventListener('focusout', () => setTimeout(refresh));
+new EventSource(location.pathname + '/events').onmessage = ({ data }) => {
+  stale = data !== words.version;
+  refresh();
+};
+
 document.querySelector('button')?.addEventListener('click', async () => {
   const selected = answers();
   if (!selected.length) return void (status.textContent = words.pick);
   const button = document.querySelector('button');
   button.disabled = true;
+  sending = true;
   try {
     const results = [];
     for (const answer of selected) {
       const response = await fetch(location.pathname + '/answer', {method:'POST', headers:{'Content-Type':'application/json', 'X-Decision-Token':location.pathname.slice(1)}, body:JSON.stringify(answer)});
       const result = await response.json();
       results.push(answer.number + ': ' + result.message);
+      if (response.ok) {
+        const drafts = read();
+        delete drafts[answer.number];
+        write(drafts);
+      }
     }
     status.textContent = results.join(' | ');
   } catch {
     status.textContent = words.uncertain;
-  } finally { button.disabled = false; }
+  } finally {
+    button.disabled = false;
+    sending = false;
+    refresh();
+  }
 });
 `;
 
@@ -135,7 +184,7 @@ export function page({ items, language }, project, now = new Date()) {
     ? `<ol>${items.map((item) => row(item, words)).join('\n')}</ol>
 <footer><button type="button">${words.copy}</button><p role="status"></p></footer>`
     : `<p>${words.empty}</p>`;
-  const data = JSON.stringify({ pick: words.pick, uncertain: words.uncertain });
+  const data = JSON.stringify({ pick: words.pick, uncertain: words.uncertain, version: version({ items, language }) });
   return `<!doctype html>
 <html lang="${language === 'pt' ? 'pt-BR' : 'en'}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

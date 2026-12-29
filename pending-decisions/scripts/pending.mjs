@@ -8,7 +8,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readList, sessionWarning } from './list.mjs';
-import { notify, openPage } from './runtime.mjs';
+import { notify, openPage, shouldOpenPage } from './runtime.mjs';
 import { ensureService } from './service.mjs';
 
 const { values, positionals } = parseArgs({
@@ -81,7 +81,7 @@ const said = notify({
   script: fileURLToPath(new URL('toast.ps1', import.meta.url)),
 });
 const pageUrl = `${link}${list.items.length ? `#n${list.items[0].number}` : ''}`;
-const shouldOpen = values.open || fresh;
+const shouldOpen = await shouldOpenPage({ link, fresh, asked: values.open });
 if (shouldOpen) openPage(pageUrl);
 // only now: a failure above leaves the item new, and the next run tries again
 writeFileSync(file('json'), JSON.stringify(numbers));
