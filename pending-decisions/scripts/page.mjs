@@ -2,8 +2,8 @@
 // itself when the list changes. What was marked or typed is kept in the browser.
 import { createHash } from 'node:crypto';
 
-/** Changes when what the page shows changes. */
-export const version = ({ items, language }) => createHash('sha256').update(JSON.stringify([items, language])).digest('hex').slice(0, 16);
+/** Changes when what the page shows or does changes, so an open tab also picks up new code. */
+export const version = ({ items, language }) => createHash('sha256').update(JSON.stringify([items, language, SCRIPT, STYLE])).digest('hex').slice(0, 16);
 
 const TEXT = {
   en: {
@@ -156,10 +156,12 @@ document.querySelector('button')?.addEventListener('click', async () => {
   sending = true;
   try {
     const results = [];
+    let allSent = true;
     for (const answer of selected) {
       const response = await fetch(location.pathname + '/answer', {method:'POST', headers:{'Content-Type':'application/json', 'X-Decision-Token':location.pathname.slice(1)}, body:JSON.stringify(answer)});
       const result = await response.json();
       results.push(answer.number + ': ' + result.message);
+      allSent &&= response.ok;
       if (response.ok) {
         const drafts = read();
         delete drafts[answer.number];
@@ -167,6 +169,8 @@ document.querySelector('button')?.addEventListener('click', async () => {
       }
     }
     status.textContent = results.join(' | ');
+    // nothing left to do here; on failure the tab stays, with the reason
+    if (allSent) window.close();
   } catch {
     status.textContent = words.uncertain;
   } finally {
