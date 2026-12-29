@@ -158,3 +158,35 @@ test('an item without an originating chat is reported, since its answer cannot b
     " No originating chat for item 8, 9: the page can't send that answer. Register with --item.",
   );
 });
+
+// Orca refuses ORCA_ENVIRONMENT=local: "local" is only a value of --environment. A server started from a chat also
+// carries that chat's variables, which one started at login doesn't have.
+test('sends to the local Orca by option, without inherited Orca variables, and records why a send failed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
+  process.env.ORCA_AGENT_SESSION_ID ??= 'inherited';
+  try {
+    const source = join(dir, 'list.md');
+    writeFileSync(source, markdown);
+    let sent;
+    const handle = handler({
+      source,
+      project: 'Project',
+      token: 'secret',
+      statePrefix: join(dir, 'state'),
+      cli: 'mock-orca',
+      execute: (...args) => {
+        sent = args;
+        throw Object.assign(new Error('Command failed'), { stdout: '{"ok":false,"error":{"message":"Unknown environment: local"}}' });
+      },
+    });
+    assert.equal((await call(handle)).status, 502);
+    const [, args, options] = sent;
+    assert.deepEqual(args.slice(-3), ['--environment', 'local', '--json']);
+    assert.deepEqual(Object.keys(options.env).filter((name) => name.startsWith('ORCA_')), []);
+    const record = JSON.parse(readFileSync(join(dir, 'state.1.delivery.json'), 'utf8'));
+    assert.equal(record.status, 'uncertain');
+    assert.match(record.error, /Unknown environment: local/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

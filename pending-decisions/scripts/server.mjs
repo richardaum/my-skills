@@ -7,6 +7,9 @@ import { readList } from './list.mjs';
 import { page } from './page.mjs';
 import { pathToFileURL } from 'node:url';
 
+// The server may have been started from a chat or at login: the send must not depend on which.
+const withoutOrca = (env) => Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('ORCA_')));
+
 // Exported handler allows tests to supply in-memory requests and a mock executable.
 export function handler({ source, project, token, statePrefix, cli, execute = execFileSync }) {
   return async (req, res) => {
@@ -42,10 +45,13 @@ export function handler({ source, project, token, statePrefix, cli, execute = ex
       const record = { status: 'uncertain', session: item.session, answer: answer.trim(), fingerprint };
       try { writeFileSync(fd, JSON.stringify(record)); } finally { closeSync(fd); }
       try {
-        execute(cli, ['agent', 'send', item.session, `${number}: ${answer.trim()}`, '--json'], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, ORCA_ENVIRONMENT: 'local', ORCA_PAIRING_CODE: '' } });
+        execute(cli, ['agent', 'send', item.session, `${number}: ${answer.trim()}`, '--environment', 'local', '--json'], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: withoutOrca(process.env) });
         writeFileSync(path, JSON.stringify({ ...record, status: 'sent' }));
         return respond(200, { message: 'Sent to the originating chat.' });
-      } catch { return respond(502, { message: 'Delivery uncertain; check the chat before taking further action.' }); }
+      } catch (e) {
+        writeFileSync(path, JSON.stringify({ ...record, error: String(e.stdout || e.message).slice(0, 1000) }));
+        return respond(502, { message: 'Delivery uncertain; check the chat before taking further action.' });
+      }
     } catch { return respond(400, { message: 'Invalid request.' }); }
   };
 }
