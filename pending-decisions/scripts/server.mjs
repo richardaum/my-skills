@@ -1,7 +1,8 @@
 ﻿import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { openSync, closeSync, readFileSync, writeFileSync } from 'node:fs';
+import { openSync, closeSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import { readList } from './list.mjs';
 import { page } from './page.mjs';
 import { pathToFileURL } from 'node:url';
@@ -49,8 +50,24 @@ export function handler({ source, project, token, statePrefix, cli, execute = ex
   };
 }
 
+export function router(folder) {
+  return (req, res) => {
+    const global = JSON.parse(readFileSync(join(folder, 'service.json'), 'utf8'));
+    if (req.method === 'GET' && req.headers.host === `127.0.0.1:${global.port}` && req.url === `/health/${global.secret}`) { res.writeHead(200); return res.end('ready'); }
+    const token = /^\/([0-9a-f]{64})(?:\/answer)?$/.exec(req.url)?.[1];
+    if (token) for (const name of readdirSync(folder).filter(x => x.endsWith('.route.json'))) {
+      try {
+        const route = JSON.parse(readFileSync(join(folder, name), 'utf8'));
+        if (route.token === token) return handler(route)(req, res);
+      } catch { /* Incomplete route cannot be used. */ }
+    }
+    res.writeHead(404); res.end();
+  };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const config = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-  const server = createServer(handler(config));
-  server.listen(0, '127.0.0.1', () => writeFileSync(config.ready, String(server.address().port)));
+  const folder = process.argv[2];
+  const config = JSON.parse(readFileSync(join(folder, 'service.json'), 'utf8'));
+  const server = createServer(router(folder));
+  server.listen(config.port, '127.0.0.1');
 }

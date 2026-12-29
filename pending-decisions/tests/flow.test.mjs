@@ -44,3 +44,34 @@ test('ambiguous failure is persisted and never resent', async () => {
     const retry = await call(handler(config)); assert.equal(retry.status, 409); assert.match(retry.data, /uncertain/); assert.equal(calls, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('service startup registration and restart reuse stable address without duplicate launches', async () => {
+  const { ensureService, registerStartup } = await import('../scripts/service.mjs');
+  const { readFileSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-')); try {
+    const calls = []; let running = false;
+    const opts = { folder: dir, executable: 'node.exe', script: 'server.mjs', platform: 'win32', register: (...args) => registerStartup(...args, (...call) => calls.push(call)), probe: async () => running, launch: () => { calls.push('launch'); running = true; } };
+    const first = await ensureService(opts);
+    await ensureService(opts);
+    assert.equal(calls.filter(x => x === 'launch').length, 1);
+    assert.equal(calls[0][0], 'reg.exe'); assert.ok(calls[0][1].includes('PendingDecisions'));
+    running = false;
+    const restarted = await ensureService(opts);
+    assert.deepEqual(restarted, first); assert.equal(calls.filter(x => x === 'launch').length, 2);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'service.json'), 'utf8')), first);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('stable notification route resolves after service restart', async () => {
+  const { router } = await import('../scripts/server.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-')); try {
+    const token = 'a'.repeat(64); const source = join(dir, 'list.md');
+    writeFileSync(source, markdown);
+    writeFileSync(join(dir, 'service.json'), JSON.stringify({ port: 1234, secret: 's' }));
+    writeFileSync(join(dir, 'list.route.json'), JSON.stringify({ source, token, project: 'P', statePrefix: join(dir, 'state'), cli: 'mock' }));
+    const first = await call(router(dir), { method: 'GET', url: `/${token}` });
+    const restarted = await call(router(dir), { method: 'GET', url: `/${token}` });
+    assert.equal(first.status, 200); assert.equal(restarted.status, 200); assert.match(restarted.data, /First\?/);
+    assert.match(toast(readList(markdown), 'P', `http://127.0.0.1:1234/${token}#n1`), new RegExp(`${token}#n1`));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

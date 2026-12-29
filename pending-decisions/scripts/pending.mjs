@@ -3,13 +3,14 @@
 // `--open` opens the page anyway. An empty list removes the notification.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readList } from './list.mjs';
 import { toast } from './toast.mjs';
+import { ensureService } from './service.mjs';
 
 const { values, positionals } = parseArgs({
   options: { project: { type: 'string' }, open: { type: 'boolean' }, item: { type: 'string', multiple: true }, session: { type: 'string' } },
@@ -64,15 +65,12 @@ function seen() {
 const known = seen();
 const numbers = list.items.map(({ number }) => number);
 const fresh = numbers.some((number) => !known.includes(number));
-const token = randomBytes(32).toString('hex');
-const ready = file(`${token}.ready`);
-const config = file(`${token}.server.json`);
-writeFileSync(config, JSON.stringify({ source, project, token, ready, statePrefix: file('delivery'), cli: process.env.ORCA_CLI_COMMAND || 'orca' }), { mode: 0o600 });
-const server = spawn(process.execPath, [fileURLToPath(new URL('server.mjs', import.meta.url)), config], { detached: true, stdio: 'ignore', windowsHide: true });
-server.unref();
-for (let i = 0; i < 100 && !existsSync(ready); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-if (!existsSync(ready)) throw new Error('The local decision server did not start.');
-const link = `http://127.0.0.1:${readFileSync(ready, 'utf8')}/${token}`;
+const config = file('route.json');
+let token;
+try { token = JSON.parse(readFileSync(config, 'utf8')).token; } catch (e) { if (e.code !== 'ENOENT') throw e; token = randomBytes(32).toString('hex'); }
+writeFileSync(config, JSON.stringify({ source, project, token, statePrefix: file('delivery'), cli: process.env.ORCA_CLI_COMMAND || 'orca' }), { mode: 0o600 });
+const settings = await ensureService({ folder, executable: process.execPath, script: fileURLToPath(new URL('server.mjs', import.meta.url)) });
+const link = `http://127.0.0.1:${settings.port}/${token}`;
 
 function notify() {
   if (process.platform !== 'win32') return 'no lasting notification on this system: the page is the reminder';

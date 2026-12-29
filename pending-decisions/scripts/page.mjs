@@ -1,4 +1,4 @@
-// The list as one HTML file that works offline. It can't write to the chat, so it builds the answer to paste there.
+// The local page sends each answer to its originating chat.
 const TEXT = {
   en: {
     title: 'Waiting on you',
@@ -10,9 +10,8 @@ const TEXT = {
     other: 'Another answer',
     updated: 'Updated',
     copy: 'Send answers',
-    copied: 'Copied. Paste it in the chat.',
-    pick: 'Answer at least one item to copy.',
-    failed: 'The browser did not allow copying. Select the text and copy it.',
+    pick: 'Answer at least one item to send.',
+    uncertain: 'Delivery uncertain. Check the chat before trying again.',
   },
   pt: {
     title: 'Esperando você',
@@ -24,9 +23,8 @@ const TEXT = {
     other: 'Outra resposta',
     updated: 'Atualizada em',
     copy: 'Enviar respostas',
-    copied: 'Copiado. Cole no chat.',
-    pick: 'Responda pelo menos um item para copiar.',
-    failed: 'O navegador não deixou copiar. Selecione o texto e copie.',
+    pick: 'Responda pelo menos um item para enviar.',
+    uncertain: 'Entrega incerta. Verifique o chat antes de tentar novamente.',
   },
 };
 
@@ -125,7 +123,7 @@ document.querySelector('button')?.addEventListener('click', async () => {
     }
     status.textContent = results.join(' | ');
   } catch {
-    status.textContent = 'Delivery uncertain. Check the chat before trying again.';
+    status.textContent = words.uncertain;
   } finally { button.disabled = false; }
 });
 `;
@@ -135,9 +133,9 @@ export function page({ items, language }, project, now = new Date()) {
   const when = now.toLocaleString(language === 'pt' ? 'pt-BR' : 'en-US', { dateStyle: 'short', timeStyle: 'short' });
   const list = items.length
     ? `<ol>${items.map((item) => row(item, words)).join('\n')}</ol>
-<footer><button type="button">${words.copy}</button><p role="status"></p><pre hidden></pre></footer>`
+<footer><button type="button">${words.copy}</button><p role="status"></p></footer>`
     : `<p>${words.empty}</p>`;
-  const data = JSON.stringify({ pick: words.pick, copied: words.copied, failed: words.failed });
+  const data = JSON.stringify({ pick: words.pick, uncertain: words.uncertain });
   return `<!doctype html>
 <html lang="${language === 'pt' ? 'pt-BR' : 'en'}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
