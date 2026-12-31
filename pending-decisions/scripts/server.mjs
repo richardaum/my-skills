@@ -1,14 +1,35 @@
 ﻿import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { openSync, closeSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { readList } from './list.mjs';
-import { page, version } from './page.mjs';
+import { isSession, readList } from './list.mjs';
+import { answerInChat, page, version } from './page.mjs';
+import { codeVersion } from './service.mjs';
 import { pathToFileURL } from 'node:url';
 
 // The server may have been started from a chat or at login: the send must not depend on which.
 const withoutOrca = (env) => Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('ORCA_')));
+
+const SAID = {
+  en: {
+    gone: 'This item is no longer on the list.',
+    sent: 'Sent to the originating chat.',
+    repeated: 'This answer was already sent.',
+    uncertain: "Couldn't confirm the delivery. Answer in the chat.",
+  },
+  pt: {
+    gone: 'Este item já saiu da lista.',
+    sent: 'Enviada ao chat que perguntou.',
+    repeated: 'Esta resposta já foi enviada.',
+    uncertain: 'Não deu para confirmar o envio. Responda no chat.',
+  },
+};
+
+/** What was last delivered for an item, or `undefined`. */
+function lastDelivery(path) {
+  try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return undefined; }
+}
 
 /** Open pages by token: each one holds an event stream. */
 const watching = new Map();
@@ -51,37 +72,40 @@ export function handler({ source, project, token, statePrefix, cli, execute = ex
       for await (const chunk of req) { body += chunk; if (body.length > 8192) throw Error('large'); }
       const { number, answer } = JSON.parse(body);
       if (!Number.isSafeInteger(number) || typeof answer !== 'string' || !answer.trim() || answer.length > 4000) throw Error('invalid');
-      const item = readList(readFileSync(source, 'utf8')).items.find(x => x.number === number);
-      if (!item || !/^orca_session_id:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.session ?? '')) return respond(400, { message: 'Missing item or originating session.' });
+      const { items, language } = readList(readFileSync(source, 'utf8'));
+      const said = SAID[language];
+      const item = items.find((one) => one.number === number);
+      if (!item) return respond(400, { message: said.gone });
+      if (!isSession(item.session)) return respond(400, { message: answerInChat(language) });
       const path = `${statePrefix}.${number}.delivery.json`;
       const fingerprint = createHash('sha256').update(JSON.stringify(item)).digest('hex');
-      let fd;
-      try { fd = openSync(path, 'wx', 0o600); } catch (e) {
-        if (e.code !== 'EEXIST') throw e;
-        try {
-          const previous = JSON.parse(readFileSync(path, 'utf8'));
-          if (previous.fingerprint !== fingerprint || previous.answer !== answer.trim() || previous.session !== item.session) return respond(409, { message: 'A different answer or item was already submitted; check the chat.' });
-          return respond(409, { message: previous.status === 'sent' ? 'Already sent.' : 'Delivery uncertain; check the chat before taking further action.' });
-        } catch { return respond(409, { message: 'Delivery uncertain; check the chat before taking further action.' }); }
-      }
       const record = { status: 'uncertain', session: item.session, answer: answer.trim(), fingerprint };
-      try { writeFileSync(fd, JSON.stringify(record)); } finally { closeSync(fd); }
+      // only the same answer to the same question is a repetition: "I don't understand" is followed by another one.
+      // Nothing awaits from here to the send, so two clicks can't both pass.
+      const previous = lastDelivery(path);
+      if (previous?.fingerprint === fingerprint && previous.answer === record.answer) {
+        return respond(409, { message: previous.status === 'sent' ? said.repeated : said.uncertain });
+      }
+      writeFileSync(path, JSON.stringify(record), { mode: 0o600 });
       try {
         execute(cli, ['agent', 'send', item.session, `${number}: ${answer.trim()}`, '--environment', 'local', '--json'], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: withoutOrca(process.env) });
         writeFileSync(path, JSON.stringify({ ...record, status: 'sent' }));
-        return respond(200, { message: 'Sent to the originating chat.' });
+        return respond(200, { message: said.sent });
       } catch (e) {
         writeFileSync(path, JSON.stringify({ ...record, error: String(e.stdout || e.message).slice(0, 1000) }));
-        return respond(502, { message: 'Delivery uncertain; check the chat before taking further action.' });
+        return respond(502, { message: said.uncertain });
       }
     } catch { return respond(400, { message: 'Invalid request.' }); }
   };
 }
 
-export function router(folder) {
+export function router(folder, { stop = () => process.exit() } = {}) {
+  // read once: this is the code that is running, whatever the files say later
+  const running = codeVersion();
   return (req, res) => {
     const global = JSON.parse(readFileSync(join(folder, 'service.json'), 'utf8'));
-    if (req.method === 'GET' && req.headers.host === `127.0.0.1:${global.port}` && req.url === `/health/${global.secret}`) { res.writeHead(200); return res.end('ready'); }
+    if (req.method === 'GET' && req.headers.host === `127.0.0.1:${global.port}` && req.url === `/health/${global.secret}`) { res.writeHead(200); return res.end(`ready ${running}`); }
+    if (req.method === 'POST' && req.headers.host === `127.0.0.1:${global.port}` && req.url === `/stop/${global.secret}`) { res.writeHead(200); return res.end('stopping', stop); }
     const token = /^\/([0-9a-f]{64})(?:\/(?:answer|events|open))?$/.exec(req.url)?.[1];
     if (token) for (const name of readdirSync(folder).filter(x => x.endsWith('.route.json'))) {
       try {

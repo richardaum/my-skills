@@ -13,13 +13,15 @@ node "<this skill's folder>/scripts/pending.mjs" <list.md> --project "<name>"
 
 Run it every time the list changes, before the reply goes out.
 
-When adding an item in an Orca chat, register its number in the same invocation:
+In an Orca chat, each new item is recorded as asked by the chat that runs the script (`ORCA_AGENT_SESSION_ID`, written as a `Session: orca_session_id:...` detail), so run it right after adding yours, before another chat does. That is where the page sends the answer.
+
+An item already listed without a session stays without one, and the page says to answer it in the chat. If this chat created it, record it by number, repeating `--item` for each:
 
 ```bash
 node "<this skill's folder>/scripts/pending.mjs" <list.md> --project "<name>" --item 7
 ```
 
-Repeat `--item` for each item this chat created. The script takes `ORCA_AGENT_SESSION_ID` from the Orca runtime and writes a `Session: orca_session_id:...` detail on each named item. If the runtime does not provide it, pass `--session orca_session_id:<id>` with the exact originating session. Never claim another agent's item or guess a session; existing items without a session cannot be sent until their creator is identified and the correct session is explicitly recorded. An item already assigned to another session cannot be claimed. The session detail remains with the Markdown item.
+Without `ORCA_AGENT_SESSION_ID`, pass `--session orca_session_id:<id>` with the exact session. Never claim another chat's item or guess a session; an item recorded for another chat is refused.
 
 ## 1. Who decides
 
@@ -78,8 +80,8 @@ Next number: 9
 | The list is empty | Removes the notification |
 | The user asks to see it: add `--open` | Opens the page |
 
-- **Page:** a loopback-only local page, deadlines first. One tab per list: an open page reloads itself when the list changes, and a new one (from a click on the notification) closes the older one, keeping what was marked or typed. It closes itself once every answer was accepted. The user picks answers and presses "Send answers"; each goes to the session recorded on its item using `orca agent send`. A successful send means Orca accepted it, not that the agent has read it. The local server remains running after the script exits. On Windows the script registers it to start at login, using a stable address and token so saved notification links continue to work after restart. Port 37931 must be available; if another program occupies it, the script reports an error.
-- A random capability in the page URL, same-origin checks and loopback binding protect the endpoint. Keep the URL private. Delivery status is recorded under `~/.pending-decisions/`: a confirmed send is not repeated, and a failed or interrupted send is marked uncertain and cannot be resent automatically. Check the original chat before resolving an uncertain delivery; never delete its status just to retry without checking.
+- **Page:** a loopback-only local page, deadlines first. One tab per list: an open page reloads itself when the list changes, and a new one (from a click on the notification) closes the older one, keeping what was marked or typed. It closes itself once every answer was accepted. The user picks answers and presses "Send answers"; each goes to the session recorded on its item using `orca agent send`. A successful send means Orca accepted it, not that the agent has read it. The local server remains running after the script exits. On Windows the script registers it to start at login, using a stable address and token so saved notification links continue to work after restart. A server running older code is replaced on the next run. Port 37931 must be available; if another program occupies it, the script reports an error.
+- A random capability in the page URL, same-origin checks and loopback binding protect the endpoint. Keep the URL private. Delivery status is recorded under `~/.pending-decisions/`: the same answer to the same question is never sent twice, even when the first send failed or was interrupted (marked uncertain). A different answer, or a question that was rewritten, goes through. Check the original chat before resolving an uncertain delivery; never delete its status just to retry without checking.
 - **Notification (Windows):** stays on screen until the user acts. Clicking it opens the page, and "Remind me later" brings it back in 15 minutes, 1 hour or 4 hours. If closed, it returns at 9:00 on each of the next 3 days; each run starts the 3 days again. Windows keeps the notification schedule. A small local service stays running while the user is signed in so the page can send answers; it starts again at login.
 - On macOS and Linux there is only the page. Say so to the user once.
 - When the project has its own reminder for this list, use that one, so that the user isn't notified twice.

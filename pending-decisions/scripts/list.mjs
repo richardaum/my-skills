@@ -53,7 +53,40 @@ export function readList(markdown) {
   return { items, language: /esperando/i.test(lines[start]) ? 'pt' : 'en' };
 }
 
-/** An answer goes back to the chat on its item; without one the page can only refuse it. */
+const SESSION = /^orca_session_id:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const isSession = (text) => SESSION.test(text ?? '');
+
+/** Writes the chat below the question, which may take more than one line. */
+function recordSession(markdown, number, session) {
+  const newline = markdown.includes('\r\n') ? '\r\n' : '\n';
+  const lines = markdown.split(newline);
+  const section = lines.findIndex((line) => SECTION.test(line));
+  const head = lines.findIndex((line, i) => i > section && Number(ITEM.exec(line)?.[1]) === number);
+  let end = head + 1;
+  while (/^\s+\S/.test(lines[end] ?? '') && !/^\s*- /.test(lines[end])) end += 1;
+  return lines.toSpliced(end, 0, `  - Session: ${session}`).join(newline);
+}
+
+/**
+ * Records the chat that gets the answers: on every new item without one, and on the items `asked` by number. Without a
+ * runtime session, new items stay as they are and the page says to answer in the chat.
+ */
+export function claim(markdown, { known = [], asked = [], session }) {
+  const owner = session && !session.startsWith('orca_session_id:') ? `orca_session_id:${session}` : session;
+  if (asked.length && !isSession(owner)) throw new Error('A valid originating Orca session is required for --item.');
+  const { items } = readList(markdown);
+  for (const n of asked) {
+    const item = items.find(({ number }) => String(number) === n);
+    if (!item) throw new Error(`Item ${n} is not pending.`);
+    if (item.session && item.session !== owner) throw new Error(`Item ${n} belongs to another session.`);
+  }
+  if (!isSession(owner)) return markdown;
+  return items
+    .filter(({ number, session: taken }) => !taken && (!known.includes(number) || asked.includes(String(number))))
+    .reduce((text, { number }) => recordSession(text, number, owner), markdown);
+}
+
+/** An answer goes back to the chat on its item; without one the page has no form for it. */
 export function sessionWarning(items) {
   const numbers = items.filter((item) => !item.session).map(({ number }) => number);
   if (!numbers.length) return '';

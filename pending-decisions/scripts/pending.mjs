@@ -1,13 +1,14 @@
 // `node pending.mjs <list.md> [--project <name>] [--open]`: run it every time the list changes.
 // A new item opens the page and notifies; without one, only the page and the schedule are updated.
 // `--open` opens the page anyway. An empty list removes the notification.
+// A new item is recorded as asked by the chat that runs this; `--item` does the same for one already listed.
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { readList, sessionWarning } from './list.mjs';
+import { claim, readList, sessionWarning } from './list.mjs';
 import { notify, openPage, shouldOpenPage } from './runtime.mjs';
 import { ensureService } from './service.mjs';
 
@@ -22,32 +23,6 @@ if (positionals.length !== 1) {
 
 const source = resolve(positionals[0]);
 const project = values.project ?? basename(process.cwd());
-let markdown = readFileSync(source, 'utf8');
-const session = values.session ?? process.env.ORCA_AGENT_SESSION_ID;
-if (values.item?.length) {
-  const canonical = session?.startsWith('orca_session_id:') ? session : `orca_session_id:${session ?? ''}`;
-  if (!/^orca_session_id:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(canonical)) throw new Error('A valid originating Orca session is required for --item.');
-  const parsed = readList(markdown);
-  for (const n of values.item) {
-    if (!/^\d+$/.test(n)) throw new Error('Invalid item number.');
-    const item = parsed.items.find(x => x.number === Number(n));
-    if (!item) throw new Error(`Item ${n} is not pending.`);
-    if (item.session && item.session !== canonical) throw new Error(`Item ${n} belongs to another session.`);
-    if (!item.session) {
-      const section = /^##\s+(?:waiting on|esperando)[^\r\n]*\r?\n/im.exec(markdown);
-      if (!section) throw new Error('Missing waiting section.');
-      const start = section.index + section[0].length;
-      const rest = markdown.slice(start);
-      const marker = new RegExp(`(^- \\*\\*${n}\\.\\*\\*[^\\r\\n]*)(\\r?\\n|$)`, 'm');
-      const match = marker.exec(rest);
-      if (!match) throw new Error(`Cannot locate item ${n}.`);
-      const newline = match[2] || '\n';
-      markdown = markdown.slice(0, start) + rest.slice(0, match.index) + match[1] + newline + `  - Session: ${canonical}` + newline + rest.slice(match.index + match[0].length);
-    }
-  }
-  writeFileSync(source, markdown);
-}
-const list = readList(markdown);
 const id = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 12);
 const folder = process.env.PENDING_DECISIONS_HOME ?? join(homedir(), '.pending-decisions');
 mkdirSync(folder, { recursive: true });
@@ -62,6 +37,10 @@ function seen() {
 }
 
 const known = seen();
+const written = readFileSync(source, 'utf8');
+const markdown = claim(written, { known, asked: values.item, session: values.session ?? process.env.ORCA_AGENT_SESSION_ID });
+if (markdown !== written) writeFileSync(source, markdown);
+const list = readList(markdown);
 const numbers = list.items.map(({ number }) => number);
 const fresh = numbers.some((number) => !known.includes(number));
 const config = file('route.json');

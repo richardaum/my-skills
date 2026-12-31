@@ -1,6 +1,7 @@
 // The local page sends each answer to its originating chat. One tab per list: the newest takes over, and it reloads
 // itself when the list changes. What was marked or typed is kept in the browser.
 import { createHash } from 'node:crypto';
+import { isSession } from './list.mjs';
 
 /** Changes when what the page shows or does changes, so an open tab also picks up new code. */
 export const version = ({ items, language }) => createHash('sha256').update(JSON.stringify([items, language, SCRIPT, STYLE])).digest('hex').slice(0, 16);
@@ -17,7 +18,8 @@ const TEXT = {
     updated: 'Updated',
     copy: 'Send answers',
     pick: 'Answer at least one item to send.',
-    uncertain: 'Delivery uncertain. Check the chat before trying again.',
+    uncertain: "Couldn't confirm the delivery. Answer in the chat.",
+    inChat: 'Answer this one in the chat.',
   },
   pt: {
     title: 'Esperando você',
@@ -30,9 +32,13 @@ const TEXT = {
     updated: 'Atualizada em',
     copy: 'Enviar respostas',
     pick: 'Responda pelo menos um item para enviar.',
-    uncertain: 'Entrega incerta. Verifique o chat antes de tentar novamente.',
+    uncertain: 'Não deu para confirmar o envio. Responda no chat.',
+    inChat: 'Responda esta no chat.',
   },
 };
+
+/** For an item whose chat isn't known: the page has nowhere to send its answer. */
+export const answerInChat = (language) => TEXT[language].inChat;
 
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escape = (text) => String(text).replace(/[&<>"']/g, (char) => ESCAPES[char]);
@@ -50,13 +56,24 @@ function row(item, words) {
     where && `<p>${words.where}: ${place(where)}</p>`,
     otherwise && `<p>${words.otherwise}: ${escape(otherwise)}</p>`,
   ];
+  const deadline = by ? `<p class="deadline">${words.by} ${escape(by)}</p>` : '';
+  const details = `${deadline}
+<div class="facts">${facts.filter(Boolean).join('')}</div>`;
+  const start = `<li id="n${number}" class="item">
+<span class="number" aria-hidden="true">${number}</span>`;
+  const question = `<span class="hidden">${number}. </span>${escape(title)}`;
+  if (!isSession(item.session)) {
+    const texts = options.map(({ key, text }) => `<li><b>${key}</b> ${escape(text)}</li>`).join('');
+    return `${start}
+<div><h2>${question}</h2>
+${details}
+${texts && `<ul>${texts}</ul>`}<p class="in-chat">${words.inChat}</p></div></li>`;
+  }
   const choices = options.length ? options : [{ text: words.done }];
-  return `<li id="n${number}" class="item">
-<span class="number" aria-hidden="true">${number}</span>
+  return `${start}
 <fieldset data-number="${number}">
-<legend><span class="hidden">${number}. </span>${escape(title)}</legend>
-${by ? `<p class="deadline">${words.by} ${escape(by)}</p>` : ''}
-<div class="facts">${facts.filter(Boolean).join('')}</div>
+<legend>${question}</legend>
+${details}
 <div class="choices">${choices.map((one) => choice(number, one)).join('')}</div>
 <label class="other">${words.other}<textarea rows="1"></textarea></label>
 </fieldset></li>`;
@@ -84,7 +101,9 @@ ol{list-style:none;margin:0;margin-block-start:1.75rem;padding:0;display:grid;ga
 .item:target{outline:3px solid var(--ticket)}
 .number{font:600 clamp(2.25rem,1.6rem + 3vw,3.75rem)/.9 var(--sign);color:var(--ticket);font-variant-numeric:tabular-nums}
 fieldset{border:0;margin:0;padding:0}
-legend{padding:0;font-size:1.125rem;font-weight:600;line-height:1.35}
+legend,h2{margin:0;padding:0;font-size:1.125rem;font-weight:600;line-height:1.35}
+ul{list-style:none;margin:0;margin-block-start:1rem;padding:0;display:grid;gap:.5rem}
+.in-chat{margin:0;margin-block-start:1rem;font-weight:600}
 .deadline{margin-block:.35rem 0;color:var(--due);font-weight:600}
 .choices{display:grid;gap:.5rem;margin-block-start:1rem}
 .choice{display:flex;gap:.65rem;align-items:start;padding:.65rem .8rem;border:1px solid var(--line);border-radius:.4rem;cursor:pointer}
@@ -186,7 +205,7 @@ export function page({ items, language }, project, now = new Date()) {
   const when = now.toLocaleString(language === 'pt' ? 'pt-BR' : 'en-US', { dateStyle: 'short', timeStyle: 'short' });
   const list = items.length
     ? `<ol>${items.map((item) => row(item, words)).join('\n')}</ol>
-<footer><button type="button">${words.copy}</button><p role="status"></p></footer>`
+${items.some(({ session }) => isSession(session)) ? `<footer><button type="button">${words.copy}</button><p role="status"></p></footer>` : ''}`
     : `<p>${words.empty}</p>`;
   const data = JSON.stringify({ pick: words.pick, uncertain: words.uncertain, version: version({ items, language }) });
   return `<!doctype html>

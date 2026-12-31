@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { createServer } from 'node:http';
 import { handler, router } from '../scripts/server.mjs';
-import { readList, sessionWarning } from '../scripts/list.mjs';
+import { claim, readList, sessionWarning } from '../scripts/list.mjs';
+import { page } from '../scripts/page.mjs';
+import { codeVersion } from '../scripts/service.mjs';
 import { notify, openPage, shouldOpenPage } from '../scripts/runtime.mjs';
 import { toast } from '../scripts/toast.mjs';
 
@@ -31,7 +33,6 @@ test('page, authenticated submissions, per-item routing and durable duplicate ha
     assert.equal((await call(handle, { body: { number: 3, answer: 'A' } })).status, 400);
     assert.equal((await call(handle)).status, 200);
     assert.equal((await call(handle)).status, 409);
-    assert.equal((await call(handle, { body: { number: 1, answer: 'other' } })).status, 409);
     assert.equal((await call(handle, { body: { number: 2, answer: 'B' } })).status, 200);
     assert.equal(calls.length, 2); assert.equal(calls[0][0], 'mock-orca'); assert.deepEqual(calls[0][1].slice(0, 4), ['agent', 'send', session, '1: A']); assert.equal(calls[1][1][2], second);
     const xml = toast(readList(markdown), 'Project', 'http://127.0.0.1:1234/secret#n1');
@@ -43,7 +44,7 @@ test('ambiguous failure is persisted and never resent', async () => {
     const source = join(dir, 'list.md'); writeFileSync(source, markdown); let calls = 0;
     const config = { source, project: 'Project', token: 'secret', statePrefix: join(dir, 'state'), cli: 'mock-orca', execute: () => { calls++; throw Error('lost reply'); } };
     assert.equal((await call(handler(config))).status, 502);
-    const retry = await call(handler(config)); assert.equal(retry.status, 409); assert.match(retry.data, /uncertain/); assert.equal(calls, 1);
+    const retry = await call(handler(config)); assert.equal(retry.status, 409); assert.match(retry.data, /confirm the delivery/); assert.equal(calls, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -232,4 +233,113 @@ test('a page is opened for a new item only when none is open, and always when as
   assert.equal(await shouldOpenPage({ link, fresh: true, asked: true, fetcher: answering(1) }), true);
   assert.equal(await shouldOpenPage({ link, fresh: false, fetcher: answering(0) }), false);
   assert.equal(await shouldOpenPage({ link, fresh: true, fetcher: async () => { throw new Error('old server'); } }), true);
+});
+
+const chat = 'orca_session_id:33333333-3333-4333-8333-333333333333';
+
+test('a new item is answered in the chat that lists it, without being named', () => {
+  const list = '## Esperando por ele\n\n- **7.** Antiga?\n- **8.** Nova?\n  - A: Sim\n';
+  const claimed = claim(list, { known: [7], session: chat });
+  assert.deepEqual(readList(claimed).items.map(({ number, session: owner }) => [number, owner]), [[7, undefined], [8, chat]]);
+  // the raw id, as the runtime gives it, and no runtime at all
+  assert.equal(claim(list, { known: [7], session: chat.replace('orca_session_id:', '') }), claimed);
+  assert.equal(claim(list, { known: [7] }), list);
+});
+
+test('an item that belongs to another chat stays with it', () => {
+  assert.equal(claim(markdown, { known: [3], session: chat }), markdown);
+  assert.throws(() => claim(markdown, { known: [], asked: ['1'], session: chat }), /another session/);
+});
+
+test('a question wrapped over several lines keeps its text when the chat is recorded', () => {
+  for (const newline of ['\n', '\r\n']) {
+    const list = ['## Esperando por ele', '', '- **36.** Apertar 3 vezes o interruptor,', '  com a escuta aberta.', '  - Até: 16:50', '', '## Outra'].join(newline);
+    const [item] = readList(claim(list, { known: [], session: chat })).items;
+    assert.deepEqual([item.title, item.by, item.session], ['Apertar 3 vezes o interruptor, com a escuta aberta.', '16:50', chat]);
+  }
+});
+
+test('an item nobody can be sent offers no form, and says where to answer', () => {
+  const html = page(readList(`## Esperando você\n- **1.** Primeira?\n  - Session: ${session}\n- **2.** Segunda?\n  - A: Sim\n`), 'Casa');
+  const [first, orphan] = html.split('<li ').slice(1);
+  assert.match(first, /<textarea/);
+  assert.doesNotMatch(orphan.split('</ol>')[0], /<textarea|type="radio"|<fieldset/);
+  assert.match(orphan, /Responda esta no chat/);
+  assert.doesNotMatch(page(readList('## Esperando você\n- **2.** Segunda?\n'), 'Casa'), /<button/);
+});
+
+test('another answer goes through after "I did not understand", and the same one is not repeated', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
+  try {
+    const source = join(dir, 'list.md');
+    const asking = (title) => writeFileSync(source, `## Esperando você\n- **32.** ${title}\n  - Session: ${session}\n  - A: Sim\n`);
+    const sent = [];
+    const handle = handler({ source, project: 'P', token: 'secret', statePrefix: join(dir, 'state'), cli: 'mock', execute: (_, args) => sent.push(args[3]) });
+    const answer = (text) => call(handle, { body: { number: 32, answer: text } });
+    asking('Trocar o DNS?');
+    assert.equal((await answer('N entendi')).status, 200);
+    const again = await answer('N entendi');
+    assert.equal(again.status, 409);
+    assert.match(again.data, /já foi enviada/);
+    assert.equal((await answer('A')).status, 200);
+    asking('Trocar o DNS do computador?');
+    assert.equal((await answer('A')).status, 200);
+    assert.deepEqual(sent, ['32: N entendi', '32: A', '32: A']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the page speaks the language of the list when a send fails', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
+  try {
+    const source = join(dir, 'list.md');
+    writeFileSync(source, `## Esperando você\n- **1.** Primeira?\n  - Session: ${session}\n- **2.** Segunda?\n`);
+    const handle = handler({ source, project: 'P', token: 'secret', statePrefix: join(dir, 'state'), cli: 'mock', execute: () => { throw Error('lost'); } });
+    assert.match((await call(handle)).data, /Não deu para confirmar o envio/);
+    assert.match((await call(handle, { body: { number: 2, answer: 'A' } })).data, /Responda esta no chat/);
+    assert.match((await call(handle, { body: { number: 9, answer: 'A' } })).data, /saiu da lista/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a running server with older code is replaced', async () => {
+  const { ensureService } = await import('../scripts/service.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
+  try {
+    const events = [];
+    let state = 'stale';
+    await ensureService({
+      folder: dir, executable: 'node', script: 'server.mjs', platform: 'linux',
+      probe: async () => state,
+      stop: async () => { events.push('stop'); state = false; },
+      launch: () => { events.push('launch'); state = true; },
+    });
+    assert.deepEqual(events, ['stop', 'launch']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the service tells which code it runs, and stops only for who knows its secret', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
+  let stopped = 0;
+  const server = createServer(router(dir, { stop: () => stopped++ }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address();
+    writeFileSync(join(dir, 'service.json'), JSON.stringify({ port, secret: 'hidden' }));
+    const link = `http://127.0.0.1:${port}`;
+    assert.equal(await (await fetch(`${link}/health/hidden`)).text(), `ready ${codeVersion()}`);
+    assert.equal((await fetch(`${link}/stop/wrong`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${link}/stop/hidden`)).status, 404);
+    assert.equal(stopped, 0);
+    assert.equal((await fetch(`${link}/stop/hidden`, { method: 'POST' })).status, 200);
+    assert.equal(stopped, 1);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
