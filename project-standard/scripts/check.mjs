@@ -39,7 +39,7 @@ report(inGit, "its own git repository");
 report(inGit && run("git rev-parse HEAD").ok, "first commit");
 report(agents !== "", "AGENTS.md (or CLAUDE.md)");
 report(
-  agents !== "" && !/<(project name|name>|What it is)/.test(agents),
+  agents !== "" && !/<(project name|name>|What it is|Delete this rule)/.test(agents),
   "rules with no template fields left to fill in",
 );
 report(agents.includes("docs/learnings/"), "rules with the learnings section");
@@ -116,6 +116,10 @@ if (existsSync(at("package.json"))) {
 }
 
 if (files.some((file) => /\.(html|tsx|jsx|vue|svelte|astro)$/.test(file))) {
+  report(
+    agents.includes("frontend-design") && agents.includes("unslop-ui"),
+    "rules requiring frontend-design and unslop-ui for UI",
+  );
   const manifests = files
     .filter((file) => /[\\/]package\.json$/.test(file))
     .map((file) => readFileSync(file, "utf8"));

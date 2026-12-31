@@ -24,6 +24,7 @@ The requested task comes first, and the diff contains only that task. These rule
 
 - **Tests:** whatever changed gets an integration test, written through what the person uses. Unit tests only for dense logic. Use the test tool the project already has.
 - **Complexity:** a new or changed function stays at 10 or below.
+- **UI:** invoke `/frontend-design:frontend-design` and `/unslop-ui` before writing or editing any interface, even for a small change.
 - **Screen or flow:** check it in a headless browser. If the project has e2e tests, add the case there.
 - **Search:** graphify if `graphify-out/` exists; qmd if `qmd collection list` includes the project's folder.
 - **Learning:** if you discovered something that would have saved time had you known it (hidden cause, unexpected behavior, assumption that turned out wrong, correction from the user), record it in `docs/learnings/` without asking for permission. If the folder doesn't exist, create it from `templates/learnings-README.md` and copy the "Learnings" section of `templates/AGENTS.md` into the project's rules file.
@@ -49,7 +50,7 @@ First read the rules file, the ADRs, `package.json` and the tests. What the proj
 ```
 
    Record in `AGENTS.md`: "When you touch a file on the exceptions list, reduce its complexity and take it off the list." Do the same for any other rule that flags a lot of old code.
-5. Add the missing sections to `AGENTS.md` without rewriting the existing ones. If the project only has `CLAUDE.md`, use that. For a TypeScript/Node backend, also check the skill and the mandatory rule in step 3 of "Install".
+5. Add the missing sections to `AGENTS.md` without rewriting the existing ones. If the project only has `CLAUDE.md`, use that. For a TypeScript/Node backend or a UI, also check the skills and the mandatory rules in step 3 of "Install".
 6. If tests are missing, cover only the main flow for now, with one integration or e2e test. The rest are written as changes happen.
 7. Run the checker again and finish with its output and the list of what stayed in the exceptions.
 
@@ -79,6 +80,8 @@ If setting up the project already taught something that isn't obvious, that is t
 ## 3. Code: lint, format and complexity
 
 For a TypeScript/Node backend, copy the `backend-architecture` folder (including its license) from [my-skills](https://github.com/richardaum/my-skills) into the project's `.claude/skills/`. Make it mandatory in `AGENTS.md` before any backend code change, following the template. The project's own conventions take precedence in a conflict.
+
+For a project with a UI (page, component, widget, HTML report), make `/frontend-design:frontend-design` and `/unslop-ui` mandatory in `AGENTS.md` before any UI is created or changed, following the template. If one isn't installed on the machine, copy its folder from [my-skills](https://github.com/richardaum/my-skills) to `~/.claude/skills/`.
 
 JS/TS, with pnpm:
 

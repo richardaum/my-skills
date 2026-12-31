@@ -24,6 +24,7 @@ pnpm format
 ## Rules
 
 - <Delete this rule if the project has no TypeScript/Node backend.> Read [`backend-architecture`](.claude/skills/backend-architecture/SKILL.md) before creating or changing any backend code, including small fixes. Follow the project's own conventions where they differ.
+- <Delete this rule if the project has no UI.> Invoke the skills `/frontend-design:frontend-design` and `/unslop-ui` before creating or changing any UI (page, component, style, HTML), including small fixes.
 - Maximum cyclomatic complexity is 10. If a function goes over, split it; don't raise the limit or turn the rule off.
 
 ## Tests
