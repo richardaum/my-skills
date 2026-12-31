@@ -18,6 +18,7 @@ Skills I use with Claude Code and other coding agents.
 | [transcribe-audio](transcribe-audio/SKILL.md) | Turns voice messages, recordings and videos into text with timestamps, using Whisper large-v3 on your own machine. Uses the GPU, or the CPU if there isn't one. Nothing is uploaded. |
 | [unslop-ui](unslop-ui/SKILL.md) | Your UI looks AI-generated? This skill lists the tells, from purple gradients to a badge on every row, and what to do instead. Cut whatever doesn't help someone understand or act. |
 | [web-design-guidelines](web-design-guidelines/SKILL.md) | Reviews UI code against Vercel's Web Interface Guidelines and answers with file and line. My copy follows the UI language for capitalization and drops the ellipsis in placeholders. |
+| [web-search](web-search/SKILL.md) | One search tool fails and your agent gives up or answers from memory. This one gives it an order: WebSearch, Orca's browser, a separate Chrome over CDP, then Playwright, using the first that works. |
 
 ## Install
 
