@@ -31,6 +31,57 @@ function lastDelivery(path) {
   try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return undefined; }
 }
 
+/** One answer per item, or it throws. */
+function readAnswers(body) {
+  const { answers } = JSON.parse(body);
+  const valid = ({ number, answer }) => Number.isSafeInteger(number) && typeof answer === 'string' && answer.trim() && answer.length <= 4000;
+  if (!Array.isArray(answers) || !answers.length || !answers.every(valid)) throw Error('invalid');
+  if (new Set(answers.map(({ number }) => number)).size !== answers.length) throw Error('repeated');
+  return answers.map(({ number, answer }) => ({ number, answer: answer.trim() }));
+}
+
+/**
+ * Sends one message per chat, with all of its answers, and says what happened to each item. Nothing awaits from the
+ * reading of the last delivery to the send, so two clicks can't both pass.
+ */
+function deliver(answers, { items, language }, { statePrefix, cli, execute }) {
+  const said = SAID[language];
+  const outcome = new Map();
+  const settle = (number, ok, message) => outcome.set(number, { number, ok, message });
+  const byChat = new Map();
+  for (const { number, answer } of answers) {
+    const item = items.find((one) => one.number === number);
+    if (!item) settle(number, false, said.gone);
+    else if (!isSession(item.session)) settle(number, false, answerInChat(language));
+    else {
+      const path = `${statePrefix}.${number}.delivery.json`;
+      const fingerprint = createHash('sha256').update(JSON.stringify(item)).digest('hex');
+      const previous = lastDelivery(path);
+      // only the same answer to the same question is a repetition: "I don't understand" is followed by another one
+      if (previous?.fingerprint === fingerprint && previous.answer === answer) {
+        settle(number, false, previous.status === 'sent' ? said.repeated : said.uncertain);
+      } else {
+        const record = { status: 'uncertain', session: item.session, answer, fingerprint };
+        byChat.set(item.session, [...(byChat.get(item.session) ?? []), { number, path, record }]);
+      }
+    }
+  }
+  for (const [session, group] of byChat) {
+    const save = (extra) => { for (const { path, record } of group) writeFileSync(path, JSON.stringify({ ...record, ...extra }), { mode: 0o600 }); };
+    const text = group.map(({ number, record }) => `${number}: ${record.answer}`).join('\n');
+    save();
+    try {
+      execute(cli, ['agent', 'send', session, text, '--environment', 'local', '--json'], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: withoutOrca(process.env) });
+      save({ status: 'sent' });
+      for (const { number } of group) settle(number, true, said.sent);
+    } catch (e) {
+      save({ error: String(e.stdout || e.message).slice(0, 1000) });
+      for (const { number } of group) settle(number, false, said.uncertain);
+    }
+  }
+  return answers.map(({ number }) => outcome.get(number));
+}
+
 /** Open pages by token: each one holds an event stream. */
 const watching = new Map();
 
@@ -69,32 +120,9 @@ export function handler({ source, project, token, statePrefix, cli, execute = ex
     if (req.method !== 'POST' || req.url !== `/${token}/answer` || req.headers.origin !== origin || req.headers['x-decision-token'] !== token || req.headers['content-type'] !== 'application/json') return respond(403, { message: 'Forbidden' });
     let body = '';
     try {
-      for await (const chunk of req) { body += chunk; if (body.length > 8192) throw Error('large'); }
-      const { number, answer } = JSON.parse(body);
-      if (!Number.isSafeInteger(number) || typeof answer !== 'string' || !answer.trim() || answer.length > 4000) throw Error('invalid');
-      const { items, language } = readList(readFileSync(source, 'utf8'));
-      const said = SAID[language];
-      const item = items.find((one) => one.number === number);
-      if (!item) return respond(400, { message: said.gone });
-      if (!isSession(item.session)) return respond(400, { message: answerInChat(language) });
-      const path = `${statePrefix}.${number}.delivery.json`;
-      const fingerprint = createHash('sha256').update(JSON.stringify(item)).digest('hex');
-      const record = { status: 'uncertain', session: item.session, answer: answer.trim(), fingerprint };
-      // only the same answer to the same question is a repetition: "I don't understand" is followed by another one.
-      // Nothing awaits from here to the send, so two clicks can't both pass.
-      const previous = lastDelivery(path);
-      if (previous?.fingerprint === fingerprint && previous.answer === record.answer) {
-        return respond(409, { message: previous.status === 'sent' ? said.repeated : said.uncertain });
-      }
-      writeFileSync(path, JSON.stringify(record), { mode: 0o600 });
-      try {
-        execute(cli, ['agent', 'send', item.session, `${number}: ${answer.trim()}`, '--environment', 'local', '--json'], { encoding: 'utf8', windowsHide: true, timeout: 30000, env: withoutOrca(process.env) });
-        writeFileSync(path, JSON.stringify({ ...record, status: 'sent' }));
-        return respond(200, { message: said.sent });
-      } catch (e) {
-        writeFileSync(path, JSON.stringify({ ...record, error: String(e.stdout || e.message).slice(0, 1000) }));
-        return respond(502, { message: said.uncertain });
-      }
+      for await (const chunk of req) { body += chunk; if (body.length > 20000) throw Error('large'); }
+      const answers = readAnswers(body);
+      return respond(200, { results: deliver(answers, readList(readFileSync(source, 'utf8')), { statePrefix, cli, execute }) });
     } catch { return respond(400, { message: 'Invalid request.' }); }
   };
 }

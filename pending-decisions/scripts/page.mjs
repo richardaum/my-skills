@@ -1,4 +1,4 @@
-// The local page sends each answer to its originating chat. One tab per list: the newest takes over, and it reloads
+// The local page sends the answers to the chats that asked, in one request. One tab per list: the newest takes over, and it reloads
 // itself when the list changes. What was marked or typed is kept in the browser.
 import { createHash } from 'node:crypto';
 import { isSession } from './list.mjs';
@@ -174,22 +174,16 @@ document.querySelector('button')?.addEventListener('click', async () => {
   button.disabled = true;
   sending = true;
   try {
-    const results = [];
-    let allSent = true;
-    for (const answer of selected) {
-      const response = await fetch(location.pathname + '/answer', {method:'POST', headers:{'Content-Type':'application/json', 'X-Decision-Token':location.pathname.slice(1)}, body:JSON.stringify(answer)});
-      const result = await response.json();
-      results.push(answer.number + ': ' + result.message);
-      allSent &&= response.ok;
-      if (response.ok) {
-        const drafts = read();
-        delete drafts[answer.number];
-        write(drafts);
-      }
-    }
-    status.textContent = results.join(' | ');
+    const response = await fetch(location.pathname + '/answer', {method:'POST', headers:{'Content-Type':'application/json', 'X-Decision-Token':location.pathname.slice(1)}, body:JSON.stringify({ answers: selected })});
+    const { results } = await response.json();
+    const drafts = read();
+    for (const { number, ok } of results) if (ok) delete drafts[number];
+    write(drafts);
+    // items with the same outcome share one sentence
+    const messages = [...new Set(results.map(({ message }) => message))];
+    status.textContent = messages.map((message) => results.filter((one) => one.message === message).map(({ number }) => number).join(', ') + ': ' + message).join(' ');
     // nothing left to do here; on failure the tab stays, with the reason
-    if (allSent) window.close();
+    if (results.every(({ ok }) => ok)) window.close();
   } catch {
     status.textContent = words.uncertain;
   } finally {
