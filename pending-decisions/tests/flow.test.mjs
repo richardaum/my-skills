@@ -227,14 +227,16 @@ test('the server knows which lists have an open page and tells that page when it
   }
 });
 
-test('a page is opened for a new item only when none is open, and always when asked', async () => {
+test('a page is opened for a new item only off Windows and when none is open, and always when asked', async () => {
   const link = 'http://127.0.0.1:37931/' + 'e'.repeat(64);
   const answering = (open) => async () => ({ ok: true, json: async () => ({ open }) });
-  assert.equal(await shouldOpenPage({ link, fresh: true, fetcher: answering(0) }), true);
-  assert.equal(await shouldOpenPage({ link, fresh: true, fetcher: answering(1) }), false);
-  assert.equal(await shouldOpenPage({ link, fresh: true, asked: true, fetcher: answering(1) }), true);
-  assert.equal(await shouldOpenPage({ link, fresh: false, fetcher: answering(0) }), false);
-  assert.equal(await shouldOpenPage({ link, fresh: true, fetcher: async () => { throw new Error('old server'); } }), true);
+  assert.equal(await shouldOpenPage({ link, fresh: true, platform: 'linux', fetcher: answering(0) }), true);
+  assert.equal(await shouldOpenPage({ link, fresh: true, platform: 'linux', fetcher: answering(1) }), false);
+  assert.equal(await shouldOpenPage({ link, fresh: true, asked: true, platform: 'linux', fetcher: answering(1) }), true);
+  assert.equal(await shouldOpenPage({ link, fresh: false, platform: 'linux', fetcher: answering(0) }), false);
+  assert.equal(await shouldOpenPage({ link, fresh: true, platform: 'linux', fetcher: async () => { throw new Error('old server'); } }), true);
+  assert.equal(await shouldOpenPage({ link, fresh: true, platform: 'win32', fetcher: answering(0) }), false);
+  assert.equal(await shouldOpenPage({ link, fresh: true, asked: true, platform: 'win32', fetcher: answering(0) }), true);
 });
 
 const chat = 'orca_session_id:33333333-3333-4333-8333-333333333333';
@@ -408,4 +410,10 @@ test('the page sends every answer in a single request and closes only when all w
   assert.deepEqual([good.closed, good.said], [true, '1, 2: Enviada.']);
   const partial = await run([{ number: 1, ok: true, message: 'Enviada.' }, { number: 2, ok: false, message: 'Falhou.' }]);
   assert.deepEqual([partial.closed, partial.said], [false, '1: Enviada. 2: Falhou.']);
+});
+
+test('the notification says how many decisions wait, never what they are', () => {
+  const xml = toast(readList(markdown), 'Project', 'http://127.0.0.1:1234/secret#n1');
+  assert.match(xml, /<text>3 decisions waiting on you<\/text>/);
+  assert.doesNotMatch(xml, /First|Second|Unknown/);
 });

@@ -1,6 +1,6 @@
 // `node pending.mjs <list.md> [--project <name>] [--open]`: run it every time the list changes.
-// A new item opens the page and notifies; without one, only the page and the schedule are updated.
-// `--open` opens the page anyway. An empty list removes the notification.
+// A new item notifies, and clicking the notification opens the page; without one, only the page and the schedule are updated.
+// `--open` opens the page right away. An empty list removes the notification.
 // A new item is recorded as asked by the chat that runs this; `--item` does the same for one already listed.
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

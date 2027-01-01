@@ -40,10 +40,10 @@ export function notify({
   return stdout.trim();
 }
 
-/** A new item opens the page unless one is already open, which updates itself. Asking for it always opens. */
-export async function shouldOpenPage({ link, fresh, asked = false, fetcher = fetch }) {
+/** On Windows only the notification (or asking) opens the page. Elsewhere there is no notification, so a new item opens it unless one is already open. */
+export async function shouldOpenPage({ link, fresh, asked = false, platform = process.platform, fetcher = fetch }) {
   if (asked) return true;
-  if (!fresh) return false;
+  if (!fresh || platform === 'win32') return false;
   try {
     const response = await fetcher(`${link}/open`, { signal: AbortSignal.timeout(1000) });
     return !(response.ok && (await response.json()).open > 0);
