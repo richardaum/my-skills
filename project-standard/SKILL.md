@@ -127,13 +127,34 @@ Write tests in this proportion from the first one:
 
 - Query by what the person sees or hears (role, label, text). Use a test id only when there is no name; never a class, internal state or private function.
 - Mock only the external boundary: network (msw), clock, paid service. The project's own modules run for real.
-- Behavior already covered by integration doesn't get a unit test. What types or lint catch doesn't get a test at all.
 - Go up to e2e for what only a browser shows (touch, focus, scrolling, measurements) and for one complete path per main flow.
 - Wait for a condition, never for a fixed time.
 - Start with what does damage when it breaks: the wrong target, a false "done", an exposed secret.
 - Tests never touch the real world: no network, real device, real account, system scheduler or the user's own data folder. Point the data folder at a temporary one in the test setup, so a test that forgets still can't reach it.
 - A test that passes only when repeated is flaky. The second time the same file does it, fix it as its own task.
 - Coverage is optional. If the project measures it, set the minimum (70% is a good start) on the code where a mistake does damage, not on the whole repository.
+
+### Only necessary tests, with no overlap
+
+Before writing a test, answer in order and stop at the first match:
+
+| Question | What to do |
+| --- | --- |
+| Which failure, noticed by whoever uses it, does this test catch? None | don't write it |
+| Do types or lint already catch it? | don't write it |
+| Does an existing test already fail when this breaks? | don't write it |
+| Does an existing test go through the same path without checking this? | add the check to that test |
+| None of the above | write one test, in the cheapest layer that can see the failure |
+
+- **One behavior, one layer.** Integration is the default. Unit covers the many cases of a calculation, and integration then checks one of them, not the whole table again. E2E checks only what integration can't see, plus the main path.
+- **Shared steps are tested once.** Login has its own test; the others start already logged in.
+- **Not worth a test:** constants, fixed text, code that only passes a value along, the library's own behavior, and whether an internal function was called.
+- **A bug fix** first looks for the test that should have caught it, and extends that one. A new test only if there is none.
+- **When you touch an area,** remove the tests there that your change made redundant. Before deleting, read what both check: a similar name doesn't prove overlap. Delete only if the one that stays fails for the same breakage.
+
+The number of tests and the coverage percentage are not goals.
+
+### Who runs e2e
 
 `check` doesn't run e2e, so the rules in the template's "Tests" section say who does: whoever changes a control searches the e2e tests for its name and runs the files found.
 
