@@ -119,6 +119,9 @@ function branchOf(root, notes) {
   return found ?? 'main';
 }
 
+// outside git, and no command of the project reads it: folders, logs, caches, settings of editors and agents
+const LEFTOVER = /\/$|\.(log|pyc|tsbuildinfo|swp|bak|tmp)$|(^|\/)(\.DS_Store|Thumbs\.db|\.eslintcache|\.coverage)$|(^|\/)\.(claude|vscode|idea|cursor)\//;
+
 /** `{ config, notes, missing }`. `config.jobs` is empty when nothing that can be run was found. */
 export function propose(root) {
   const notes = [];
@@ -138,7 +141,7 @@ export function propose(root) {
     while (names.has(job.name)) job.name += ' 2';
     names.add(job.name);
   }
-  const ignored = tryGit(root, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory')?.split('\n').filter((name) => /(^|\/)\.env[^/]*$/.test(name)) ?? [];
+  const ignored = tryGit(root, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory')?.split('\n').filter((name) => name !== '' && !LEFTOVER.test(name)) ?? [];
   if (ignored.length > 0) notes.push(`outside git: ${ignored.join(', ')}. If a command needs one of them, name it in "copy"`);
   return { config: { branch: branchOf(root, notes), ...(setups.length > 0 && { setup: setups.join(' && ') }), jobs }, notes, missing };
 }

@@ -1,7 +1,7 @@
 // The parts that decide something from a text: the file, the output of the test tools, the proposal. And the lock.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -91,6 +91,8 @@ test('proposal: warns instead of guessing', () => {
   const both = proposed({ 'package.json': { scripts: { test: 'vitest --watch && playwright test', lint: 'eslint --fix .' }, dependencies: { x: '1' } }, '.gitignore': '.env\n', '.env': 'A=1' });
   assert.equal(both.config.jobs[1].retry, undefined, 'repeating a file would hide the second command');
   for (const text of [/never end/, /changes files/, /no lockfile/, /outside git: \.env/]) assert.ok(both.notes.some((note) => text.test(note)), String(text));
+  const outside = proposed({ 'package.json': { scripts: { build: 'node build.js' } }, '.gitignore': 'site.local.json\n*.log\ndist/\n.claude/*.local.json\n', 'site.local.json': '{}', 'npm.log': '', 'dist/a.html': '', '.claude/settings.local.json': '{}' });
+  assert.deepEqual(outside.notes.filter((note) => note.startsWith('outside git')).map((note) => note.split('. If')[0]), ['outside git: site.local.json'], 'any file a command may read, without folders, logs and the settings of editors');
   const none = proposed({ 'package.json': { scripts: { test: 'echo "Error: no test specified" && exit 1', build: 'tsc' } } });
   assert.deepEqual([none.config.jobs.map((one) => one.name), none.config.setup, none.missing], [['build'], undefined, ['tests', 'lint']]);
   assert.deepEqual(proposed({ 'notes.md': 'x' }).config.jobs, []);
@@ -148,4 +150,14 @@ test('lock: one at a time, the dead give way, a reused process number too', asyn
     assert.equal(busy(path), false);
     (await lock(path, {}, { poll: 20 }))();
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the style of the page: no block left open or closed twice, which would silently drop the next rule', () => {
+  const css = readFileSync(new URL('../scripts/app/app.css', import.meta.url), 'utf8').replaceAll(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 0;
+  for (const [index, line] of css.split('\n').entries()) {
+    for (const mark of line.match(/[{}]/g) ?? []) depth += mark === '{' ? 1 : -1;
+    assert.ok(depth >= 0, `closed twice near line ${index + 1}`);
+  }
+  assert.equal(depth, 0);
 });

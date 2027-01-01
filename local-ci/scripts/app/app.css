@@ -258,10 +258,10 @@ code {
     gap: 8px;
     overflow-wrap: anywhere;
   }
-}
 
-.copy {
-    align-self: center;
+  /* the icon keeps its width when the text wraps */
+  & > .what > span {
+    flex: none;
   }
 }
 
@@ -450,6 +450,10 @@ code {
     padding: 10px 16px;
     border-block-start: 1px solid var(--page-border);
     background: var(--annotation-bg);
+  }
+
+  & li > span:first-child {
+    flex: none;
   }
 }
 
