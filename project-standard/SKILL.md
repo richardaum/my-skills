@@ -125,9 +125,17 @@ Write tests in this proportion from the first one:
 | **Integration** | **most of them** | the whole screen, route or command, used the way a person uses it |
 | E2E | one per main flow | the real app in the browser |
 
-- Query by what the person sees (role, label, text), never by class, internal state or private function.
+- Query by what the person sees or hears (role, label, text). Use a test id only when there is no name; never a class, internal state or private function.
 - Mock only the external boundary: network (msw), clock, paid service. The project's own modules run for real.
-- Behavior already covered by integration doesn't get a unit test.
+- Behavior already covered by integration doesn't get a unit test. What types or lint catch doesn't get a test at all.
+- Go up to e2e for what only a browser shows (touch, focus, scrolling, measurements) and for one complete path per main flow.
+- Wait for a condition, never for a fixed time.
+- Start with what does damage when it breaks: the wrong target, a false "done", an exposed secret.
+- Tests never touch the real world: no network, real device, real account, system scheduler or the user's own data folder. Point the data folder at a temporary one in the test setup, so a test that forgets still can't reach it.
+- A test that passes only when repeated is flaky. The second time the same file does it, fix it as its own task.
+- Coverage is optional. If the project measures it, set the minimum (70% is a good start) on the code where a mistake does damage, not on the whole repository.
+
+`check` doesn't run e2e, so the rules in the template's "Tests" section say who does: whoever changes a control searches the e2e tests for its name and runs the files found.
 
 ## 5. Search: graphify for code, qmd for documents
 

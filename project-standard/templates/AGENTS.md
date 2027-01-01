@@ -31,11 +31,16 @@ pnpm format
 
 Testing trophy: most tests are integration tests.
 
-- **Integration (most of them):** the whole screen, route or command, used the way a person uses it. Query by role, label or text.
+- **Integration (most of them):** the whole screen, route or command, used the way a person uses it. Query by role, label or text; a test id only when there is no name, never a class.
 - **Unit (few):** only dense logic that integration doesn't cover well.
-- **E2E (one per main flow):** the real app in the browser.
+- **E2E (one per main flow):** the real app in the browser, also for what only a browser shows: touch, focus, scrolling, measurements.
+- What types or lint catch doesn't get a test.
 - Mock only the external boundary: network, clock, paid service.
+- Tests never use the network, a real device or account, the system scheduler or the user's own data folder.
+- Wait for a condition, never for a fixed time.
 - A bug fix starts with a failing test.
+- `pnpm check` doesn't run e2e. If you create or change an e2e test, run that file before delivery. If you change what a control does, search the e2e tests for its name and run the files found.
+- The second time the same file fails and then passes on a retry, fix it as its own task.
 
 ## Documentation
 
