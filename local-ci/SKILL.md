@@ -93,6 +93,6 @@ Running `install` again is safe: it updates and duplicates nothing. Do it after 
 ## Limits
 
 - The logs and the page keep what the commands print, for 7 days, in `.git/local-ci/`. A command that prints a token leaves it there: tell the user, and take the value out of the output. The page answers only on this computer.
-- Notifications, and the click that brings the open tab to the front, were made and tested on Windows with Chrome and Edge. On macOS and Linux there is a simple notification without the click, and none of it was proven there: say so when installing on them.
+- Notifications, and the click that brings the open tab to the front, were made for Windows with Chrome and Edge; the engine's tests only simulate them. On macOS and Linux there is a simple notification without the click, and none of it was proven there: say so when installing on them.
 - Nothing starts with the computer. The page's server starts with a round or with `open`, and ends after 3 hours without use. A round interrupted by a shutdown waits for the next commit or `git local-ci run`.
 - With Orca installed and the project in it, the worktree becomes a card that shows the result.
