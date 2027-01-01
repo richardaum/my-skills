@@ -158,6 +158,24 @@ The number of tests and the coverage percentage are not goals.
 
 `check` doesn't run e2e, so the rules in the template's "Tests" section say who does: whoever changes a control searches the e2e tests for its name and runs the files found.
 
+### Speed: affected tests and cache
+
+The risk is a false green: a cached or skipped test that never saw the change. Add each step only when the previous one is too slow.
+
+| Situation | What to use |
+| --- | --- |
+| The suite is fast | nothing: run everything |
+| The suite slows down everyday work | `vitest run --changed <base>` in `check`, and the whole suite in CI |
+| Monorepo, and the whole suite is slow too | Turborepo, with one `test` task per package |
+
+- **The whole suite always runs somewhere,** such as CI on `main`. Without that place, don't use `--changed`.
+- **`--changed` follows imports.** A test that reads files or starts another process isn't selected: call it by name in `check`, or put the files it depends on in `forceRerunTriggers`.
+- **Everything that changes the result is an input of the cache:** code, dependencies, configuration, environment variables and files read from outside the package. In Turborepo: `globalDependencies`, `inputs` and `env`.
+- **A change in a package reruns the tests of whoever uses it.** Import other packages by name and declare them in `package.json`, never through `../../`; `turbo boundaries` enforces it.
+- **Keep a command that ignores the cache** (`turbo run test --force`), and use it when a result looks wrong.
+- **E2E isn't cached.** Build the app once per run and serve that build to every test file, instead of starting a cold dev server for each one.
+- **A test app running next to the real one** has its own port and its own Vite `cacheDir`.
+
 ## 5. Search: graphify for code, qmd for documents
 
 Both are optional tools. If one isn't installed on the machine, skip it, delete its section from `AGENTS.md` and tell the user; the checker skips it too.

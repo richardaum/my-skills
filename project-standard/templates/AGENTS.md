@@ -43,6 +43,8 @@ Testing trophy: most tests are integration tests.
 - A bug fix starts with a failing test: extend the one that should have caught it, or write a new one if there is none.
 - `pnpm check` doesn't run e2e. If you create or change an e2e test, run that file before delivery. If you change what a control does, search the e2e tests for its name and run the files found.
 - The second time the same file fails and then passes on a retry, fix it as its own task.
+- <Delete this rule if `check` runs every test.> `pnpm check` runs only the affected tests, and CI runs them all. A test that reads files or starts a process without importing the code is called by name in `check`.
+- <Delete this rule if the project has no test cache.> Anything that changes a test's result is declared as an input of the cache. If a result looks wrong, run it again without the cache.
 
 ## Documentation
 
