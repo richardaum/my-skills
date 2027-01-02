@@ -68,6 +68,8 @@ Deliver: <report format>
 ```
 
 - **For Codex**, the brief closes every gap: exact paths, one example of the expected result (a similar file or test to copy from), what not to touch, and the command that proves it. Give the path of each skill or rule it has to follow: it may not have yours installed. One goal per brief, and tell it to stop and ask when something doesn't match the brief.
+  - Run the proof command yourself before writing it in the brief: a wrong expected count stops the worker.
+  - On Windows, tell it to write files with its patch tool, never by piping text through PowerShell 5.1, which turns accented letters into `?`. Check for that in what it delivers.
 - If it needs the app running: tell it to use Orca's browser (`orca tab`, `goto`, `eval`, `snapshot`, `screenshot`), never Playwright; the dev server must be up; never type credentials; shrink a screenshot before `Read`. Without this, the agent opens Playwright's Chrome, which has no session, and gets stuck at the login screen.
 - With `agent launch` only: include the orchestrator's `orca_session_id` (`orca agent list --json`) and ask for the report, blockers and questions through `orca orchestration send --to orca_session_id:<id> --type status|question --subject '<title>' --body-file <file>`. With `worker-start` the report comes back on its own (`worker_done`).
 
