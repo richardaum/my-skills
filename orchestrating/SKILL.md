@@ -1,11 +1,11 @@
 ---
 name: orchestrating
-description: Use when the user asks to orchestrate, delegate, parallelize or split work across workers, subagents or Orca chats ("orchestrate", "orchestrator", "workers", "in parallel", "delegate"), or when about to choose a model or effort for a delegated agent, reuse a worker, or write a worker brief.
+description: Use when the user asks to orchestrate, delegate, parallelize or split work across workers, subagents or Orca chats ("orchestrate", "orchestrator", "workers", "in parallel", "delegate"), or when about to choose between Claude and Codex, or a model or effort, for a delegated agent, save Claude tokens, reuse a worker, or write a worker brief.
 ---
 
 # Orchestrating
 
-Rules for orchestrating Claude agents with Orca. Requires the `orca` CLI. The mechanics of `worker-start`, mail, parallelism and recovery are in Orca's own guide: read `orca skills get orchestration` before the first worker. Where that guide and this skill disagree, this skill wins.
+Rules for orchestrating Claude and Codex agents with Orca. Claude decides, designs and checks; Codex does the well-directed pieces, which saves Claude tokens. Requires the `orca` CLI. The mechanics of `worker-start`, mail, parallelism and recovery are in Orca's own guide: read `orca skills get orchestration` before the first worker. Where that guide and this skill disagree, this skill wins.
 
 ## 1. Before the first delegate: check your own model
 
@@ -19,29 +19,40 @@ The recommended setup for orchestrating is **Opus, effort `high`**. Read your mo
 | Work | Use |
 | --- | --- |
 | A few calls, or a target you already know | yourself |
-| Reading and research | subagent (`Agent` tool) |
-| Changing code, or work the user wants to follow | Orca worker (`orca orchestration worker-start`) |
+| A piece that fits Codex (section 3), read-only or changing code | Codex in an Orca worker (`worker-start --agent codex`) |
+| Other reading and research | subagent (`Agent` tool) |
+| Other code changes, or work the user wants to follow | Claude in an Orca worker (`worker-start --agent claude`) |
 | Handoff with nothing expected back | `orca agent launch --surface chat` |
 
-## 3. Model and effort of the delegates
+## 3. Agent, model and effort of the delegates
 
-Always pass a model and an effort, whatever your own are. For the Orca guide's rule ("`--model` only if the user names it"), this table counts as the user naming it.
+Codex is less capable than Claude and spends a separate limit. A piece goes to Codex when all four are true:
 
-| Task | Model | Effort |
-| --- | --- | --- |
-| Search, broad reading, mechanical collection | Haiku | `low` |
-| Implementing from a clear spec, tests | Sonnet | `medium` |
-| Designing, debugging hard problems, reviewing | Opus | `high` |
+1. The files to read and to change are known, and the brief names them.
+2. Nothing is left to decide: the brief says what the result is.
+3. A command, a count or a comparison proves it is right.
+4. A mistake is cheap to undo: no production, real devices, data migration, secrets or security.
 
-- Fable only when the user asks for it. A model or effort the user asked for applies, without comment.
+Take the first row that matches:
+
+| Piece | Agent | Model | Effort |
+| --- | --- | --- | --- |
+| Fits Codex: inventories, mechanical edits and renames, tests for listed cases, a function with a defined contract, docs from given facts | Codex | the one marked `(default)` | `medium` |
+| Search or broad reading without a known target | Claude | Haiku | `low` |
+| Fails number 4 (costly to undo), designing (UI included), debugging hard problems, reviewing | Claude | Opus | `high` |
+| Any other implementation from a clear spec | Claude | Sonnet | `medium` |
+
+- Always pass an agent, a model and an effort, whatever your own are. For the Orca guide's rules ("`--model` only if the user names it", the worker is the same agent as you), this table counts as the user naming it.
+- Fable only when the user asks for it. An agent, model or effort the user asked for applies, without comment.
 - A skill or protocol that sets the model of its own agents beats the table.
-- In `orca`, use the exact ids listed by `orca agent models --agent claude`; the form depends on the provider. `--effort` requires `--model`. In the `Agent` tool, use the alias (`haiku`, `sonnet`, `opus`).
-- On a 429 (rate limit or budget), tell the user; don't switch models silently.
+- In `orca`, use the exact ids listed by `orca agent models --agent <claude|codex>`; the form depends on the provider. `--effort` requires `--model`. In the `Agent` tool, which only runs Claude, use the alias (`haiku`, `sonnet`, `opus`).
+- On a 429 (rate limit or budget), tell the user; don't switch models silently. Codex out of limit: move the piece to the Claude row it would match, and say so.
 
-## 4. Quantity and parallelism
+## 4. Splitting and parallelism
 
-- Launch the minimum that solves it. At most 4 at the same time.
-- In parallel only when they don't edit the same files.
+- Before launching, split the work looking for pieces that fit Codex. A large task usually has an open part (the design, the contract between the pieces) and directed parts (the rest). Do the open part first, yourself or with Claude; write the contract down; then launch the directed parts together.
+- Each piece has its own files. Two pieces that edit the same file are one piece, or run one after the other.
+- Launch the minimum that solves it, at most 4 at the same time, Claude and Codex together. A piece smaller than its own brief is faster done by you.
 
 ## 5. Brief
 
@@ -56,12 +67,14 @@ Done when: <evidence that proves it>
 Deliver: <report format>
 ```
 
+- **For Codex**, the brief closes every gap: exact paths, one example of the expected result (a similar file or test to copy from), what not to touch, and the command that proves it. Give the path of each skill or rule it has to follow: it may not have yours installed. One goal per brief, and tell it to stop and ask when something doesn't match the brief.
 - If it needs the app running: tell it to use Orca's browser (`orca tab`, `goto`, `eval`, `snapshot`, `screenshot`), never Playwright; the dev server must be up; never type credentials; shrink a screenshot before `Read`. Without this, the agent opens Playwright's Chrome, which has no session, and gets stuck at the login screen.
 - With `agent launch` only: include the orchestrator's `orca_session_id` (`orca agent list --json`) and ask for the report, blockers and questions through `orca orchestration send --to orca_session_id:<id> --type status|question --subject '<title>' --body-file <file>`. With `worker-start` the report comes back on its own (`worker_done`).
 
 ## 6. Context management
 
-- Read the worker's report, not the whole diff. Redo a check only when there is a gap or a contradiction.
+- From a Claude worker, read the report, not the whole diff. Redo a check only when there is a gap or a contradiction.
+- From a Codex worker, run the proof command yourself and read `git diff --stat` plus the parts that carry logic, before accepting. Wrong: one correction to the same worker, with the exact error. Wrong again: hand the piece to Claude Sonnet, with what was tried. More rounds than that cost more Claude tokens than they save.
 - After launching, end your turn. No polling: Orca wakes you up.
 - Long text goes in a file (`--spec-file`, `--body-file`).
 - Decisions made with the user go into a single Markdown file (the decision, why, what it departs from, whether anyone needs to know). The user decides later whether it deserves a comment on the ticket.
