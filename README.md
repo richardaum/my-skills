@@ -4,6 +4,7 @@ Skills I use with Claude Code and other coding agents.
 
 | Skill | In a tweet |
 | --- | --- |
+| [available-browsers](available-browsers/SKILL.md) | Your agent doesn't know which browsers it can drive. This one lists Orca's browser, a separate Chrome over CDP and Playwright, with the commands and when to use each. |
 | [backend-architecture](backend-architecture/SKILL.md) | Shows your agent where to put backend rules, HTTP contracts, database work and integrations in a TypeScript/Node project, with examples that work across frameworks. Made by We Are Singular. |
 | [download-instagram](download-instagram/SKILL.md) | Send your agent an Instagram link and get the video in your Downloads folder. It can also extract the audio or hand it to transcribe-audio for the text. Runs on yt-dlp, no login needed for public posts. |
 | [ext-international-invoice](ext-international-invoice/SKILL.md) | Fills in Brazilian invoices for exported services at Ext. Contabilidade, with a TechFX rate when you need an estimate. It never makes up tax data, and it only issues the invoice when you say so. |
@@ -20,7 +21,7 @@ Skills I use with Claude Code and other coding agents.
 | [ui-proposals](ui-proposals/SKILL.md) | Your agent shows 2 or 3 different UIs on one page, with pros, cons and references, and waits for your pick before touching the code. |
 | [unslop-ui](unslop-ui/SKILL.md) | Your UI looks AI-generated? This skill lists the tells, from purple gradients to a badge on every row, and what to do instead. Cut whatever doesn't help someone understand or act. |
 | [web-design-guidelines](web-design-guidelines/SKILL.md) | Reviews UI code against Vercel's Web Interface Guidelines and answers with file and line. My copy follows the UI language for capitalization and drops the ellipsis in placeholders. |
-| [web-search](web-search/SKILL.md) | One search tool fails and your agent gives up or answers from memory. This one gives it an order: WebSearch, Orca's browser, a separate Chrome over CDP, then Playwright, using the first that works. |
+| [web-search](web-search/SKILL.md) | One search tool fails and your agent gives up or answers from memory. This one gives it an order: WebSearch, Orca's browser, a separate Chrome over CDP, then Playwright, using the first that works. Needs available-browsers. |
 
 ## Install
 
