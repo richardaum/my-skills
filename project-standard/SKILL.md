@@ -174,6 +174,7 @@ The risk is a false green: a cached or skipped test that never saw the change. A
 - **A change in a package reruns the tests of whoever uses it.** Import other packages by name and declare them in `package.json`, never through `../../`; `turbo boundaries` enforces it.
 - **Keep a command that ignores the cache** (`turbo run test --force`), and use it when a result looks wrong.
 - **E2E isn't cached.** Build the app once per run and serve that build to every test file, instead of starting a cold dev server for each one.
+- **Recommended: run tests in parallel** when the suite is slow, each test has its own data (its own fake backend, database or user) and the machine has CPU and memory to spare. If tests share data, isolate it first; until then, keep `workers: 1`. Compare the total time before and after, and keep the change only if it is faster and no test becomes flaky. The checker doesn't require it.
 - **A test app running next to the real one** has its own port and its own Vite `cacheDir`.
 
 ## 5. Search: graphify for code, qmd for documents
